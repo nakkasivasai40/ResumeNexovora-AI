@@ -17,7 +17,8 @@ def init_db():
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             name TEXT NOT NULL,
             email TEXT UNIQUE NOT NULL,
-            password TEXT NOT NULL
+            password TEXT NOT NULL,
+            role TEXT DEFAULT 'student'
         )
     """)
     cursor.execute("""
@@ -56,7 +57,6 @@ def fetch_live_jobs(query="software developer", job_type="All", num_pages=1):
         print("RAPIDAPI_KEY is missing in Render Environment Variables!")
         return []
 
-    # Filter based on All / Full-Time / Internship
     if job_type == "Internship":
         full_query = f"{query} intern India"
     elif job_type == "Full-Time":
@@ -88,8 +88,6 @@ def fetch_live_jobs(query="software developer", job_type="All", num_pages=1):
             city = item.get("job_city") or ""
             country = item.get("job_country") or "India"
             location = f"{city}, {country}".strip(", ")
-
-            # Short description
             desc = (item.get("job_description") or "")[:140] + "..."
 
             jobs_list.append({
@@ -108,53 +106,81 @@ def fetch_live_jobs(query="software developer", job_type="All", num_pages=1):
         print("Live Jobs API Error:", e)
         return []
 
-# -------------------- BREVO EMAIL NOTIFICATION --------------------
-def send_selection_email(student_email, student_name, job_title, status="Selected"):
-    api_key = os.environ.get("BREVO_API_KEY")
-    sender_email = os.environ.get("SENDER_EMAIL")
-    if not api_key or not sender_email:
-        return False
-
-    url = "https://api.brevo.com/v3/smtp/email"
-    headers = {
-        "accept": "application/json",
-        "api-key": api_key,
-        "content-type": "application/json"
-    }
-    color = "green" if status == "Selected" else "#d9534f"
-    payload = {
-        "sender": {"name": "ResumeNexovora AI", "email": sender_email},
-        "to": [{"email": student_email, "name": student_name}],
-        "subject": f"Application Update: {status} for {job_title}",
-        "htmlContent": f"""
-            <h3>Hi {student_name},</h3>
-            <p>Your application for <b>{job_title}</b> on <b>ResumeNexovora AI</b> has been updated to:
-            <span style="color:{color}; font-weight:bold;">{status}</span>.</p>
-            <p>Best regards,<br>ResumeNexovora AI Team</p>
-        """
-    }
-    try:
-        res = requests.post(url, json=payload, headers=headers, timeout=10)
-        return res.status_code in (200, 201)
-    except Exception as e:
-        print("Email Error:", e)
-        return False
-
-# -------------------- MAIN ROUTES --------------------
+# -------------------- MAIN ROUTE --------------------
 @app.route("/")
-def home():
+def index():
     return render_template("index.html")
+
+# -------------------- AUTH ROUTES --------------------
+@app.route("/student/login", methods=["GET", "POST"])
+def student_login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "").strip()
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute("SELECT id, name, email FROM users WHERE email = ? AND password = ?", (email, password))
+        user = cursor.fetchone()
+        conn.close()
+        if user:
+            session["student_id"] = user[0]
+            session["student_name"] = user[1]
+            session["student_email"] = user[2]
+            return redirect(url_for("student_dashboard"))
+        flash("Invalid email or password", "danger")
+    return render_template("auth/student_login.html")
+
+@app.route("/student/signup", methods=["GET", "POST"])
+def student_signup():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "").strip()
+        try:
+            conn = sqlite3.connect(DB_NAME)
+            cursor = conn.cursor()
+            cursor.execute("INSERT INTO users (name, email, password) VALUES (?, ?, ?)", (name, email, password))
+            conn.commit()
+            conn.close()
+            flash("Account created! Please login.", "success")
+            return redirect(url_for("student_login"))
+        except sqlite3.IntegrityError:
+            flash("Email already exists.", "danger")
+    return render_template("auth/student_signup.html")
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        username = request.form.get("username") or request.form.get("email", "")
+        password = request.form.get("password", "")
+        admin_user = os.environ.get("ADMIN_USERNAME", "admin")
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123")
+        if username == admin_user and password == admin_pass:
+            session["admin_logged_in"] = True
+            return redirect(url_for("admin_dashboard"))
+        flash("Invalid admin credentials", "danger")
+    return render_template("auth/admin_login.html")
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("index"))
+
+# -------------------- STUDENT ROUTES --------------------
+@app.route("/student/dashboard")
+def student_dashboard():
+    return render_template("student/dashboard.html", user_name=session.get("student_name", "Student"))
 
 @app.route("/jobs")
 @app.route("/student/jobs")
-def jobs():
+def student_jobs():
     search_query = request.args.get("q", "Python developer").strip()
     job_type = request.args.get("type", "All").strip()
 
     # 1. Fetch Live Jobs from RapidAPI (JSearch)
     live_jobs = fetch_live_jobs(query=search_query, job_type=job_type)
 
-    # 2. Fetch Admin-posted jobs from SQLite (Optional manual jobs)
+    # 2. Fetch Admin-posted jobs from SQLite
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     if job_type in ("Full-Time", "Internship"):
@@ -184,13 +210,75 @@ def jobs():
         })
 
     all_jobs = admin_jobs + live_jobs
-    return render_template("jobs.html", jobs=all_jobs, query=search_query, active_type=job_type)
+    return render_template("student/jobs.html", jobs=all_jobs, query=search_query, active_type=job_type)
+
+@app.route("/student/analyzer")
+def student_analyzer():
+    return render_template("student/analyzer.html")
+
+@app.route("/student/applications")
+def student_applications():
+    return render_template("student/applications.html")
+
+@app.route("/student/compare")
+def student_compare():
+    return render_template("student/compare.html")
+
+@app.route("/student/history")
+def student_history():
+    return render_template("student/history.html")
+
+@app.route("/student/interview-prep")
+def student_interview_prep():
+    return render_template("student/interview_prep.html")
+
+@app.route("/student/jd-matcher")
+def student_jd_matcher():
+    return render_template("student/jd_matcher.html")
+
+@app.route("/student/profile")
+def student_profile():
+    return render_template("student/profile.html")
+
+@app.route("/student/roadmap")
+def student_roadmap():
+    return render_template("student/roadmap.html")
 
 # -------------------- ADMIN ROUTES --------------------
+@app.route("/admin/dashboard")
+def admin_dashboard():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    return render_template("admin/dashboard.html")
+
+@app.route("/admin/applications")
+def admin_applications():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    return render_template("admin/applications.html")
+
+@app.route("/admin/manage-jobs")
+def admin_manage_jobs():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    return render_template("admin/manage_jobs.html")
+
+@app.route("/admin/manage-users")
+def admin_manage_users():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    return render_template("admin/manage_users.html")
+
+@app.route("/admin/security-logs")
+def admin_security_logs():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    return render_template("admin/security_logs.html")
+
 @app.route("/admin/add-job", methods=["POST"])
 def add_job():
     if not session.get("admin_logged_in"):
-        return redirect("/admin/login")
+        return redirect(url_for("admin_login"))
 
     title = request.form.get("title")
     company = request.form.get("company")
@@ -211,29 +299,7 @@ def add_job():
     conn.close()
 
     flash("Job / Internship posted successfully!", "success")
-    return redirect("/admin/dashboard")
-
-@app.route("/admin/update-status/<int:app_id>", methods=["POST"])
-def update_status(app_id):
-    if not session.get("admin_logged_in"):
-        return redirect("/admin/login")
-
-    new_status = request.form.get("status", "Selected")
-
-    conn = sqlite3.connect(DB_NAME)
-    cursor = conn.cursor()
-    cursor.execute("UPDATE applications SET status = ? WHERE id = ?", (new_status, app_id))
-    cursor.execute("SELECT student_name, student_email, job_title FROM applications WHERE id = ?", (app_id,))
-    app_data = cursor.fetchone()
-    conn.commit()
-    conn.close()
-
-    if app_data:
-        student_name, student_email, job_title = app_data
-        send_selection_email(student_email, student_name, job_title, new_status)
-
-    flash(f"Status updated to {new_status} and email notification sent!", "success")
-    return redirect("/admin/dashboard")
+    return redirect(url_for("admin_manage_jobs"))
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
