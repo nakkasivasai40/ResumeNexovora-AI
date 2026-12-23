@@ -90,7 +90,7 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
     else:
         full_query = f"{query} jobs India"
 
-    url = "https://jsearch.p.rapidapi.com/search"
+    url = "https://jsearch.p.rapidapi.com/search-v2"
     querystring = {
         "query": full_query,
         "page": "1",
@@ -594,7 +594,7 @@ def test_jsearch():
     if not api_key:
         return "ERROR: RAPIDAPI_KEY Render Environment Variables lo kanipinchadam ledu!"
 
-    url = "https://jsearch.p.rapidapi.com/search"
+    url = "https://jsearch.p.rapidapi.com/search-v2"
     headers = {
         "x-rapidapi-key": api_key,
         "x-rapidapi-host": "jsearch.p.rapidapi.com"
