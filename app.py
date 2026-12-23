@@ -7,6 +7,14 @@ app = Flask(__name__)
 app.secret_key = os.environ.get("SECRET_KEY", "resumenexovora_secret_key_2026")
 
 DB_NAME = "database.db"
+ROLES = [
+    "Software Developer",
+    "Python Full Stack Developer",
+    "Data Analyst",
+    "AI / ML Engineer",
+    "IoT / Embedded Engineer",
+    "Frontend Developer"
+]
 
 # -------------------- DATABASE SETUP --------------------
 def init_db():
@@ -18,7 +26,9 @@ def init_db():
             name TEXT NOT NULL,
             email TEXT UNIQUE NOT NULL,
             password TEXT NOT NULL,
-            role TEXT DEFAULT 'student'
+            role TEXT DEFAULT 'student',
+            college TEXT DEFAULT 'St. Ann\'s College of Engineering & Technology',
+            target_role TEXT DEFAULT 'Software Developer'
         )
     """)
     cursor.execute("""
@@ -41,7 +51,7 @@ def init_db():
             student_name TEXT NOT NULL,
             student_email TEXT NOT NULL,
             job_title TEXT NOT NULL,
-            status TEXT DEFAULT 'Pending',
+            status TEXT DEFAULT 'Applied',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -56,6 +66,15 @@ def init_db():
     conn.close()
 
 init_db()
+
+# Helper to always return a complete user dict expected by layout.html and all student pages
+def get_current_user():
+    return {
+        "full_name": session.get("student_name", "Rahul"),
+        "email": session.get("student_email", "rahul@student.com"),
+        "college": session.get("student_college", "Your College / University"),
+        "target_role": session.get("student_target_role", "Software Developer")
+    }
 
 # -------------------- LIVE JOBS API (JSearch / RapidAPI) --------------------
 def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
@@ -183,13 +202,10 @@ def logout():
 # -------------------- STUDENT ROUTES --------------------
 @app.route("/student/dashboard")
 def student_dashboard():
-    student_name = session.get("student_name", "Student")
-    student_email = session.get("student_email", "rahul@student.com")
-
+    user = get_current_user()
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
-    # Fetch jobs for Recommended Jobs widget
     cursor.execute("SELECT title, company, location, type FROM jobs ORDER BY created_at DESC LIMIT 4")
     job_rows = cursor.fetchall()
     recommended_jobs = [
@@ -197,16 +213,13 @@ def student_dashboard():
         for r in job_rows
     ]
 
-    # Count internships & applied jobs
     cursor.execute("SELECT COUNT(*) FROM jobs WHERE type = 'Internship'")
     internship_count = cursor.fetchone()[0]
 
-    cursor.execute("SELECT COUNT(*) FROM applications WHERE student_email = ?", (student_email,))
+    cursor.execute("SELECT COUNT(*) FROM applications WHERE student_email = ?", (user["email"],))
     jobs_applied = cursor.fetchone()[0]
-
     conn.close()
 
-    # If no admin jobs exist yet, show clean starter recommendations
     if not recommended_jobs:
         recommended_jobs = [
             {"title": "Python Developer", "company": "TCS", "location": "Hyderabad, India", "type": "Full-Time"},
@@ -214,7 +227,6 @@ def student_dashboard():
         ]
         internship_count = 1
 
-    # Starter roadmap steps expected as (title, desc) tuples
     roadmap_steps = [
         ("Optimize Your Resume", "Upload your latest PDF resume to check ATS score and missing keywords."),
         ("Apply for Live Jobs", "Explore real-time Python & Software Developer roles in Explore Jobs."),
@@ -223,7 +235,8 @@ def student_dashboard():
 
     return render_template(
         "student/dashboard.html",
-        user={"full_name": student_name, "email": student_email},
+        active_page="dashboard",
+        user=user,
         ats_score=78,
         readiness_score=82,
         recommended_jobs=recommended_jobs,
@@ -238,73 +251,285 @@ def student_dashboard():
 @app.route("/jobs")
 @app.route("/student/jobs")
 def student_jobs():
+    user = get_current_user()
     search_query = request.args.get("q", "Python developer").strip()
     job_type = request.args.get("type", "All").strip()
 
-    live_jobs = fetch_live_jobs(query=search_query, job_type=job_type)
+    raw_live_jobs = fetch_live_jobs(query=search_query, job_type=job_type)
+    live_jobs = []
+    for idx, j in enumerate(raw_live_jobs, start=1000):
+        live_jobs.append({
+            "id": idx,
+            "title": j["title"],
+            "company": j["company"],
+            "location": j["location"],
+            "job_type": j["type"],
+            "fit_score": 82,
+            "description": j["description"],
+            "required_skills": j["skills"] if j["skills"] else ["Python", "SQL"],
+            "package": j["salary"],
+            "applied": False,
+            "apply_link": j["apply_link"]
+        })
 
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     if job_type in ("Full-Time", "Internship"):
         cursor.execute(
-            "SELECT title, company, location, type, skills, salary, description, apply_link FROM jobs WHERE type = ? ORDER BY created_at DESC",
+            "SELECT id, title, company, location, type, skills, salary, description, apply_link FROM jobs WHERE type = ? ORDER BY created_at DESC",
             (job_type,)
         )
     else:
         cursor.execute(
-            "SELECT title, company, location, type, skills, salary, description, apply_link FROM jobs ORDER BY created_at DESC"
+            "SELECT id, title, company, location, type, skills, salary, description, apply_link FROM jobs ORDER BY created_at DESC"
         )
     rows = cursor.fetchall()
+
+    cursor.execute("SELECT job_title FROM applications WHERE student_email = ?", (user["email"],))
+    applied_titles = {r[0] for r in cursor.fetchall()}
     conn.close()
 
     admin_jobs = []
     for r in rows:
         admin_jobs.append({
-            "title": r[0],
-            "company": r[1],
-            "location": r[2],
-            "type": r[3],
-            "skills": [s.strip() for s in (r[4] or "").split(",") if s.strip()],
-            "salary": r[5] or "Not Disclosed",
-            "description": r[6] or "",
-            "apply_link": r[7] or "#",
-            "is_live": False
+            "id": r[0],
+            "title": r[1],
+            "company": r[2],
+            "location": r[3],
+            "job_type": r[4],
+            "fit_score": 88,
+            "required_skills": [s.strip() for s in (r[5] or "").split(",") if s.strip()],
+            "package": r[6] or "Not Disclosed",
+            "description": r[7] or "",
+            "apply_link": r[8] or "#",
+            "applied": r[1] in applied_titles
         })
 
     all_jobs = admin_jobs + live_jobs
-    return render_template("student/jobs.html", jobs=all_jobs, query=search_query, active_type=job_type)
 
-@app.route("/student/analyzer")
+    if not all_jobs:
+        all_jobs = [
+            {
+                "id": 1,
+                "title": "Python Full Stack Developer",
+                "company": "TCS",
+                "location": "Hyderabad, India",
+                "job_type": "Full-Time",
+                "fit_score": 90,
+                "required_skills": ["Python", "Flask", "SQL", "HTML/CSS"],
+                "package": "4.5 - 7 LPA",
+                "description": "Build and maintain scalable web applications using Python, Flask, and SQL databases.",
+                "applied": "Python Full Stack Developer" in applied_titles
+            },
+            {
+                "id": 2,
+                "title": "Software Engineering Intern",
+                "company": "Infosys",
+                "location": "Bengaluru, India",
+                "job_type": "Internship",
+                "fit_score": 84,
+                "required_skills": ["Python", "Problem Solving", "Git"],
+                "package": "₹20,000 / month",
+                "description": "Work with engineering teams on backend APIs, testing, and automation.",
+                "applied": "Software Engineering Intern" in applied_titles
+            }
+        ]
+
+    return render_template(
+        "student/jobs.html",
+        active_page="jobs",
+        user=user,
+        jobs=all_jobs,
+        current_type=job_type
+    )
+
+@app.route("/student/apply/<int:job_id>", methods=["POST"])
+def apply_job(job_id):
+    user = get_current_user()
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("SELECT title FROM jobs WHERE id = ?", (job_id,))
+    row = cursor.fetchone()
+    job_title = row[0] if row else f"Role #{job_id}"
+
+    cursor.execute(
+        "INSERT INTO applications (student_name, student_email, job_title, status) VALUES (?, ?, ?, ?)",
+        (user["full_name"], user["email"], job_title, "Applied")
+    )
+    conn.commit()
+    conn.close()
+
+    flash(f"Applied successfully to {job_title}!", "success")
+    return redirect(url_for("student_applications"))
+
+@app.route("/student/analyzer", methods=["GET", "POST"])
 def student_analyzer():
-    return render_template("student/analyzer.html")
+    user = get_current_user()
+    result = None
+    filename = "Pasted Resume"
+
+    if request.method == "POST":
+        resume_text = request.form.get("resume_text", "").strip()
+        uploaded = request.files.get("resume_file")
+        if uploaded and uploaded.filename:
+            filename = uploaded.filename
+            try:
+                content = uploaded.read().decode("utf-8", errors="ignore")
+                if not resume_text:
+                    resume_text = content
+            except Exception:
+                pass
+
+        text_lower = resume_text.lower()
+        skill_pool = ["python", "flask", "sql", "sqlite", "html", "css", "javascript", "git", "api", "rest"]
+        matched = [s.title() for s in skill_pool if s in text_lower]
+        missing = [s.title() for s in skill_pool if s not in text_lower][:4]
+
+        detected_sections = []
+        missing_sections = []
+        for sec in ["Education", "Skills", "Projects", "Experience"]:
+            if sec.lower() in text_lower:
+                detected_sections.append(sec)
+            else:
+                missing_sections.append(sec)
+
+        word_count = len(resume_text.split())
+        ats_score = min(95, 50 + len(matched) * 6 + len(detected_sections) * 5)
+        result = {
+            "ats_score": ats_score,
+            "readiness_score": min(96, ats_score + 4),
+            "word_count": word_count,
+            "detected_sections": detected_sections,
+            "missing_sections": missing_sections,
+            "matched_skills": matched,
+            "missing_skills": missing,
+            "suggestions": [
+                "Add measurable metrics (e.g., 'improved performance by 30%') to your project bullets.",
+                "Include a concise summary tailored to your target role.",
+                "List GitHub links for your top full-stack or Python projects."
+            ]
+        }
+
+    return render_template(
+        "student/analyzer.html",
+        active_page="analyzer",
+        user=user,
+        roles=ROLES,
+        result=result,
+        filename=filename
+    )
 
 @app.route("/student/applications")
 def student_applications():
-    return render_template("student/applications.html")
+    user = get_current_user()
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT job_title, status, created_at FROM applications WHERE student_email = ? ORDER BY created_at DESC",
+        (user["email"],)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+
+    applications = [
+        {
+            "title": r[0],
+            "company": "Hiring Partner",
+            "job_type": "Full-Time",
+            "package": "Not Disclosed",
+            "applied_at": r[2],
+            "status": r[1]
+        }
+        for r in rows
+    ]
+    return render_template(
+        "student/applications.html",
+        active_page="applications",
+        user=user,
+        applications=applications
+    )
 
 @app.route("/student/compare")
 def student_compare():
-    return render_template("student/compare.html")
+    return render_template("student/compare.html", active_page="compare", user=get_current_user(), resumes=[])
 
 @app.route("/student/history")
 def student_history():
-    return render_template("student/history.html")
+    return render_template("student/history.html", active_page="history", user=get_current_user(), resumes=[])
 
 @app.route("/student/interview-prep")
 def student_interview_prep():
-    return render_template("student/interview_prep.html")
+    questions = [
+        (
+            "Python / Technical",
+            "What is the difference between a list and a tuple in Python?",
+            "Lists are mutable (can be modified after creation) and use square brackets [], while tuples are immutable (cannot be changed) and use parentheses (). Tuples are generally faster and safer for fixed data."
+        ),
+        (
+            "Web / Flask",
+            "What is the role of templates and Jinja2 in Flask?",
+            "Flask uses Jinja2 as its template engine to dynamically inject Python variables, loops, and conditional logic into HTML pages before sending the response to the browser."
+        ),
+        (
+            "SQL / Database",
+            "What is the difference between WHERE and HAVING clauses?",
+            "WHERE filters individual rows before grouping takes place, whereas HAVING filters grouped records after a GROUP BY clause is applied."
+        ),
+        (
+            "HR / Behavioral",
+            "Tell me about yourself.",
+            "Start with your current degree and core technical skills, briefly highlight one or two hands-on projects you built (like ResumeNexovora AI), and finish with why you are excited about the role."
+        ),
+    ]
+    return render_template(
+        "student/interview_prep.html",
+        active_page="interview",
+        user=get_current_user(),
+        questions=questions
+    )
 
-@app.route("/student/jd-matcher")
+@app.route("/student/jd-matcher", methods=["GET", "POST"])
 def student_jd_matcher():
-    return render_template("student/jd_matcher.html")
+    return render_template("student/jd_matcher.html", active_page="jd_matcher", user=get_current_user(), result=None)
 
-@app.route("/student/profile")
+@app.route("/student/profile", methods=["GET", "POST"])
 def student_profile():
-    return render_template("student/profile.html")
+    if request.method == "POST":
+        session["student_name"] = request.form.get("full_name", session.get("student_name", "Rahul")).strip()
+        session["student_college"] = request.form.get("college", "").strip()
+        session["student_target_role"] = request.form.get("target_role", "Software Developer").strip()
+        flash("Profile updated successfully!", "success")
+    return render_template(
+        "student/profile.html",
+        active_page="profile",
+        user=get_current_user(),
+        roles=ROLES
+    )
 
 @app.route("/student/roadmap")
 def student_roadmap():
-    return render_template("student/roadmap.html")
+    user = get_current_user()
+    selected_role = request.args.get("role", user["target_role"])
+    steps = [
+        ("Stage 1: Core Programming", "Master Python fundamentals, data structures, loops, and OOP concepts."),
+        ("Stage 2: Databases & SQL", "Learn SQLite, relational schema design, joins, and CRUD queries."),
+        ("Stage 3: Web Frameworks", "Build full-stack apps with Flask, HTML/CSS, JavaScript, and REST APIs."),
+        ("Stage 4: Real-World Projects", "Deploy projects on GitHub & Render and add live links to your resume."),
+        ("Stage 5: Interview Readiness", "Practice aptitude, technical MCQs, and mock HR interviews consistently.")
+    ]
+    role_skills = ["python", "flask", "sql", "html/css", "javascript", "git", "rest apis"]
+    missing_skills = ["Docker", "Unit Testing", "System Design"]
+
+    return render_template(
+        "student/roadmap.html",
+        active_page="roadmap",
+        user=user,
+        roles=ROLES,
+        selected_role=selected_role,
+        steps=steps,
+        role_skills=role_skills,
+        missing_skills=missing_skills
+    )
 
 # -------------------- ADMIN ROUTES --------------------
 @app.route("/admin/dashboard")
