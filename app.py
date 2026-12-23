@@ -45,13 +45,20 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    # Auto-create the Demo Student from index.html if not present
+    cursor.execute("SELECT id FROM users WHERE email = ?", ("rahul@student.com",))
+    if not cursor.fetchone():
+        cursor.execute(
+            "INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)",
+            ("Rahul", "rahul@student.com", "Student@123", "student")
+        )
     conn.commit()
     conn.close()
 
 init_db()
 
 # -------------------- LIVE JOBS API (JSearch / RapidAPI) --------------------
-def fetch_live_jobs(query="software developer", job_type="All", num_pages=1):
+def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
     api_key = os.environ.get("RAPIDAPI_KEY")
     if not api_key:
         print("RAPIDAPI_KEY is missing in Render Environment Variables!")
@@ -112,6 +119,27 @@ def home():
     return render_template("index.html")
 
 # -------------------- AUTH ROUTES --------------------
+@app.route("/student/login", methods=["GET", "POST"])
+def student_login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "").strip()
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, name, email FROM users WHERE email = ? AND password = ?",
+            (email, password)
+        )
+        user = cursor.fetchone()
+        conn.close()
+        if user:
+            session["student_id"] = user[0]
+            session["student_name"] = user[1]
+            session["student_email"] = user[2]
+            return redirect(url_for("student_dashboard"))
+        flash("Invalid email or password", "danger")
+    return render_template("auth/student_login.html")
+
 @app.route("/student/register", methods=["GET", "POST"])
 @app.route("/student/signup", methods=["GET", "POST"])
 def student_register():
@@ -122,7 +150,10 @@ def student_register():
         try:
             conn = sqlite3.connect(DB_NAME)
             cursor = conn.cursor()
-            cursor.execute("INSERT INTO users (name, email, password) VALUES (?, ?, ?)", (name, email, password))
+            cursor.execute(
+                "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+                (name, email, password)
+            )
             conn.commit()
             conn.close()
             flash("Account created! Please login.", "success")
@@ -130,7 +161,7 @@ def student_register():
         except sqlite3.IntegrityError:
             flash("Email already exists.", "danger")
     return render_template("auth/student_signup.html")
-    
+
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
@@ -147,7 +178,7 @@ def admin_login():
 @app.route("/logout")
 def logout():
     session.clear()
-    return redirect(url_for("index"))
+    return redirect(url_for("home"))
 
 # -------------------- STUDENT ROUTES --------------------
 @app.route("/student/dashboard")
@@ -160,10 +191,8 @@ def student_jobs():
     search_query = request.args.get("q", "Python developer").strip()
     job_type = request.args.get("type", "All").strip()
 
-    # 1. Fetch Live Jobs from RapidAPI (JSearch)
     live_jobs = fetch_live_jobs(query=search_query, job_type=job_type)
 
-    # 2. Fetch Admin-posted jobs from SQLite
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     if job_type in ("Full-Time", "Internship"):
@@ -286,4 +315,4 @@ def add_job():
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
-    app.run(host="0.0.0.0", port=port, debug=False)
+    app.run(host="0.0.0.0", port=port, debug=False)5
