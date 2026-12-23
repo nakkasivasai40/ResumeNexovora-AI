@@ -119,27 +119,59 @@ def home():
     return render_template("index.html")
 
 # -------------------- AUTH ROUTES --------------------
-@app.route("/student/login", methods=["GET", "POST"])
-def student_login():
-    if request.method == "POST":
-        email = request.form.get("email", "").strip()
-        password = request.form.get("password", "").strip()
-        conn = sqlite3.connect(DB_NAME)
-        cursor = conn.cursor()
-        cursor.execute(
-            "SELECT id, name, email FROM users WHERE email = ? AND password = ?",
-            (email, password)
-        )
-        user = cursor.fetchone()
-        conn.close()
-        if user:
-            session["student_id"] = user[0]
-            session["student_name"] = user[1]
-            session["student_email"] = user[2]
-            return redirect(url_for("student_dashboard"))
-        flash("Invalid email or password", "danger")
-    return render_template("auth/student_login.html")
+@app.route("/student/dashboard")
+def student_dashboard():
+    student_name = session.get("student_name", "Student")
+    student_email = session.get("student_email", "rahul@student.com")
 
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    # Fetch jobs for Recommended Jobs widget
+    cursor.execute("SELECT title, company, location, type FROM jobs ORDER BY created_at DESC LIMIT 4")
+    job_rows = cursor.fetchall()
+    recommended_jobs = [
+        {"title": r[0], "company": r[1], "location": r[2], "type": r[3]}
+        for r in job_rows
+    ]
+
+    # Count internships & applied jobs
+    cursor.execute("SELECT COUNT(*) FROM jobs WHERE type = 'Internship'")
+    internship_count = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM applications WHERE student_email = ?", (student_email,))
+    jobs_applied = cursor.fetchone()[0]
+
+    conn.close()
+
+    # If no admin jobs exist yet, show clean starter recommendations
+    if not recommended_jobs:
+        recommended_jobs = [
+            {"title": "Python Developer", "company": "TCS", "location": "Hyderabad, India", "type": "Full-Time"},
+            {"title": "Software Intern", "company": "Infosys", "location": "Bengaluru, India", "type": "Internship"},
+        ]
+        internship_count = 1
+
+    # Starter roadmap steps expected as (title, desc) tuples
+    roadmap_steps = [
+        ("Optimize Your Resume", "Upload your latest PDF resume to check ATS score and missing keywords."),
+        ("Apply for Live Jobs", "Explore real-time Python & Software Developer roles in Explore Jobs."),
+        ("Practice Interviews", "Use Interview Prep to sharpen technical and HR round answers."),
+    ]
+
+    return render_template(
+        "student/dashboard.html",
+        user={"full_name": student_name, "email": student_email},
+        ats_score=78,
+        readiness_score=82,
+        recommended_jobs=recommended_jobs,
+        total_resumes=0,
+        jobs_applied=jobs_applied,
+        internship_count=internship_count,
+        skill_gaps_count=3,
+        resumes=[],
+        roadmap_steps=roadmap_steps
+    )
 @app.route("/student/register", methods=["GET", "POST"])
 @app.route("/student/signup", methods=["GET", "POST"])
 def student_register():
