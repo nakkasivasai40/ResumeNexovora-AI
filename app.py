@@ -104,8 +104,8 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
 
     try:
         response = requests.get(url, headers=headers, params=querystring, timeout=15)
-        print("JSearch Status:", response.status_code)
-        print("JSearch Response:", response.text[:300])
+        print("JSearch Status:", response.status_code, flush=True)
+        print("JSearch Response:", response.text[:300], flush=True)
         data = response.json().get("data", [])
 
         for item in data:
