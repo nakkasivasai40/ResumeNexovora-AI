@@ -588,6 +588,24 @@ def add_job():
 
     flash("Job / Internship posted successfully!", "success")
     return redirect(url_for("admin_manage_jobs"))
+@app.route("/test-jsearch")
+def test_jsearch():
+    api_key = os.environ.get("RAPIDAPI_KEY")
+    if not api_key:
+        return "ERROR: RAPIDAPI_KEY Render Environment Variables lo kanipinchadam ledu!"
+
+    url = "https://jsearch.p.rapidapi.com/search"
+    headers = {
+        "x-rapidapi-key": api_key,
+        "x-rapidapi-host": "jsearch.p.rapidapi.com"
+    }
+    params = {"query": "Python developer jobs India", "page": "1", "num_pages": "1", "country": "in"}
+
+    try:
+        r = requests.get(url, headers=headers, params=params, timeout=15)
+        return f"Status: {r.status_code}<br><br>Response: {r.text[:600]}"
+    except Exception as e:
+        return f"Exception Error: {str(e)}"
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
