@@ -27,7 +27,7 @@ def init_db():
             email TEXT UNIQUE NOT NULL,
             password TEXT NOT NULL,
             role TEXT DEFAULT 'student',
-            college TEXT DEFAULT 'St. Ann\'s College of Engineering & Technology',
+            college TEXT DEFAULT 'Your College / University',
             target_role TEXT DEFAULT 'Software Developer'
         )
     """)
