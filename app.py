@@ -112,26 +112,9 @@ def home():
     return render_template("index.html")
 
 # -------------------- AUTH ROUTES --------------------
-@app.route("/student/login", methods=["GET", "POST"])
-def student_login():
-    if request.method == "POST":
-        email = request.form.get("email", "").strip()
-        password = request.form.get("password", "").strip()
-        conn = sqlite3.connect(DB_NAME)
-        cursor = conn.cursor()
-        cursor.execute("SELECT id, name, email FROM users WHERE email = ? AND password = ?", (email, password))
-        user = cursor.fetchone()
-        conn.close()
-        if user:
-            session["student_id"] = user[0]
-            session["student_name"] = user[1]
-            session["student_email"] = user[2]
-            return redirect(url_for("student_dashboard"))
-        flash("Invalid email or password", "danger")
-    return render_template("auth/student_login.html")
-
+@app.route("/student/register", methods=["GET", "POST"])
 @app.route("/student/signup", methods=["GET", "POST"])
-def student_signup():
+def student_register():
     if request.method == "POST":
         name = request.form.get("name", "").strip()
         email = request.form.get("email", "").strip()
@@ -147,7 +130,7 @@ def student_signup():
         except sqlite3.IntegrityError:
             flash("Email already exists.", "danger")
     return render_template("auth/student_signup.html")
-
+    
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
