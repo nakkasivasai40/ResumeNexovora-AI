@@ -108,7 +108,7 @@ def fetch_live_jobs(query="software developer", job_type="All", num_pages=1):
 
 # -------------------- MAIN ROUTE --------------------
 @app.route("/")
-def index():
+def home():
     return render_template("index.html")
 
 # -------------------- AUTH ROUTES --------------------
