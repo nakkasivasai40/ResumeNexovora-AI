@@ -119,6 +119,68 @@ def home():
     return render_template("index.html")
 
 # -------------------- AUTH ROUTES --------------------
+@app.route("/student/login", methods=["GET", "POST"])
+def student_login():
+    if request.method == "POST":
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "").strip()
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute(
+            "SELECT id, name, email FROM users WHERE email = ? AND password = ?",
+            (email, password)
+        )
+        user = cursor.fetchone()
+        conn.close()
+        if user:
+            session["student_id"] = user[0]
+            session["student_name"] = user[1]
+            session["student_email"] = user[2]
+            return redirect(url_for("student_dashboard"))
+        flash("Invalid email or password", "danger")
+    return render_template("auth/student_login.html")
+
+@app.route("/student/register", methods=["GET", "POST"])
+@app.route("/student/signup", methods=["GET", "POST"])
+def student_register():
+    if request.method == "POST":
+        name = request.form.get("name", "").strip()
+        email = request.form.get("email", "").strip()
+        password = request.form.get("password", "").strip()
+        try:
+            conn = sqlite3.connect(DB_NAME)
+            cursor = conn.cursor()
+            cursor.execute(
+                "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+                (name, email, password)
+            )
+            conn.commit()
+            conn.close()
+            flash("Account created! Please login.", "success")
+            return redirect(url_for("student_login"))
+        except sqlite3.IntegrityError:
+            flash("Email already exists.", "danger")
+    return render_template("auth/student_signup.html")
+
+@app.route("/admin/login", methods=["GET", "POST"])
+def admin_login():
+    if request.method == "POST":
+        username = request.form.get("username") or request.form.get("email", "")
+        password = request.form.get("password", "")
+        admin_user = os.environ.get("ADMIN_USERNAME", "admin")
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123")
+        if username == admin_user and password == admin_pass:
+            session["admin_logged_in"] = True
+            return redirect(url_for("admin_dashboard"))
+        flash("Invalid admin credentials", "danger")
+    return render_template("auth/admin_login.html")
+
+@app.route("/logout")
+def logout():
+    session.clear()
+    return redirect(url_for("home"))
+
+# -------------------- STUDENT ROUTES --------------------
 @app.route("/student/dashboard")
 def student_dashboard():
     student_name = session.get("student_name", "Student")
@@ -172,50 +234,6 @@ def student_dashboard():
         resumes=[],
         roadmap_steps=roadmap_steps
     )
-@app.route("/student/register", methods=["GET", "POST"])
-@app.route("/student/signup", methods=["GET", "POST"])
-def student_register():
-    if request.method == "POST":
-        name = request.form.get("name", "").strip()
-        email = request.form.get("email", "").strip()
-        password = request.form.get("password", "").strip()
-        try:
-            conn = sqlite3.connect(DB_NAME)
-            cursor = conn.cursor()
-            cursor.execute(
-                "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
-                (name, email, password)
-            )
-            conn.commit()
-            conn.close()
-            flash("Account created! Please login.", "success")
-            return redirect(url_for("student_login"))
-        except sqlite3.IntegrityError:
-            flash("Email already exists.", "danger")
-    return render_template("auth/student_signup.html")
-
-@app.route("/admin/login", methods=["GET", "POST"])
-def admin_login():
-    if request.method == "POST":
-        username = request.form.get("username") or request.form.get("email", "")
-        password = request.form.get("password", "")
-        admin_user = os.environ.get("ADMIN_USERNAME", "admin")
-        admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123")
-        if username == admin_user and password == admin_pass:
-            session["admin_logged_in"] = True
-            return redirect(url_for("admin_dashboard"))
-        flash("Invalid admin credentials", "danger")
-    return render_template("auth/admin_login.html")
-
-@app.route("/logout")
-def logout():
-    session.clear()
-    return redirect(url_for("home"))
-
-# -------------------- STUDENT ROUTES --------------------
-@app.route("/student/dashboard")
-def student_dashboard():
-    return render_template("student/dashboard.html", user_name=session.get("student_name", "Student"))
 
 @app.route("/jobs")
 @app.route("/student/jobs")
