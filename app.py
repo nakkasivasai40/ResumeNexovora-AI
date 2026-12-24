@@ -55,6 +55,17 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS resumes (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            student_email TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            ats_score INTEGER NOT NULL,
+            readiness_score INTEGER NOT NULL,
+            word_count INTEGER DEFAULT 0,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
     # Auto-create the Demo Student from index.html if not present
     cursor.execute("SELECT id FROM users WHERE email = ?", ("rahul@student.com",))
     if not cursor.fetchone():
@@ -195,8 +206,8 @@ def student_register():
 @app.route("/admin/login", methods=["GET", "POST"])
 def admin_login():
     if request.method == "POST":
-        username = request.form.get("username") or request.form.get("email", "")
-        password = request.form.get("password", "")
+        username = (request.form.get("username") or request.form.get("email") or "").strip()
+        password = (request.form.get("password") or "").strip()
         admin_user = os.environ.get("ADMIN_USERNAME", "admin")
         admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123")
         if username == admin_user and password == admin_pass:
@@ -229,7 +240,21 @@ def student_dashboard():
 
     cursor.execute("SELECT COUNT(*) FROM applications WHERE student_email = ?", (user["email"],))
     jobs_applied = cursor.fetchone()[0]
+
+    cursor.execute(
+        "SELECT filename, ats_score, readiness_score, created_at FROM resumes WHERE student_email = ? ORDER BY created_at DESC",
+        (user["email"],)
+    )
+    resume_rows = cursor.fetchall()
     conn.close()
+
+    total_resumes = len(resume_rows)
+    ats_score = resume_rows[0][1] if resume_rows else 0
+    readiness_score = resume_rows[0][2] if resume_rows else 0
+    resumes = [
+        {"filename": r[0], "ats_score": r[1], "readiness_score": r[2], "created_at": r[3]}
+        for r in resume_rows
+    ]
 
     if not recommended_jobs:
         recommended_jobs = [
@@ -248,14 +273,14 @@ def student_dashboard():
         "student/dashboard.html",
         active_page="dashboard",
         user=user,
-        ats_score=78,
-        readiness_score=82,
+        ats_score=ats_score,
+        readiness_score=readiness_score,
         recommended_jobs=recommended_jobs,
-        total_resumes=0,
+        total_resumes=total_resumes,
         jobs_applied=jobs_applied,
         internship_count=internship_count,
         skill_gaps_count=3,
-        resumes=[],
+        resumes=resumes,
         roadmap_steps=roadmap_steps
     )
 
@@ -407,9 +432,21 @@ def student_analyzer():
 
         word_count = len(resume_text.split())
         ats_score = min(95, 50 + len(matched) * 6 + len(detected_sections) * 5)
+        readiness_score = min(96, ats_score + 4)
+
+        # Save analyzed resume into SQLite so Admin Dashboard & Student Dashboard stay live
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute(
+            "INSERT INTO resumes (student_email, filename, ats_score, readiness_score, word_count) VALUES (?, ?, ?, ?, ?)",
+            (user["email"], filename, ats_score, readiness_score, word_count)
+        )
+        conn.commit()
+        conn.close()
+
         result = {
             "ats_score": ats_score,
-            "readiness_score": min(96, ats_score + 4),
+            "readiness_score": readiness_score,
             "word_count": word_count,
             "detected_sections": detected_sections,
             "missing_sections": missing_sections,
@@ -467,7 +504,20 @@ def student_compare():
 
 @app.route("/student/history")
 def student_history():
-    return render_template("student/history.html", active_page="history", user=get_current_user(), resumes=[])
+    user = get_current_user()
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(
+        "SELECT filename, ats_score, readiness_score, word_count, created_at FROM resumes WHERE student_email = ? ORDER BY created_at DESC",
+        (user["email"],)
+    )
+    rows = cursor.fetchall()
+    conn.close()
+    resumes = [
+        {"filename": r[0], "ats_score": r[1], "readiness_score": r[2], "word_count": r[3], "created_at": r[4]}
+        for r in rows
+    ]
+    return render_template("student/history.html", active_page="history", user=user, resumes=resumes)
 
 @app.route("/student/interview-prep")
 def student_interview_prep():
@@ -552,23 +602,39 @@ def admin_dashboard():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
-    cursor.execute("SELECT COUNT(*) FROM users")
-    total_users = cursor.fetchone()[0]
+    cursor.execute("SELECT COUNT(*) FROM users WHERE role = 'student'")
+    total_students = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM resumes")
+    total_resumes = cursor.fetchone()[0]
+
+    cursor.execute("SELECT AVG(ats_score) FROM resumes")
+    avg_val = cursor.fetchone()[0]
+    avg_ats = round(avg_val, 1) if avg_val is not None else 0
 
     cursor.execute("SELECT COUNT(*) FROM jobs")
-    total_jobs = cursor.fetchone()[0]
+    active_jobs = cursor.fetchone()[0]
 
     cursor.execute("SELECT COUNT(*) FROM applications")
-    total_applications = cursor.fetchone()[0]
+    total_apps = cursor.fetchone()[0]
 
-    cursor.execute("SELECT student_name, student_email, job_title, status, created_at FROM applications ORDER BY created_at DESC LIMIT 5")
-    recent_applications = [
+    cursor.execute("SELECT name, email, target_role FROM users WHERE role = 'student' ORDER BY id DESC LIMIT 5")
+    recent_students = [
         {
-            "student_name": r[0],
-            "student_email": r[1],
-            "job_title": r[2],
-            "status": r[3],
-            "created_at": r[4]
+            "full_name": r[0],
+            "email": r[1],
+            "target_role": r[2] or "Software Developer",
+            "status": "Active"
+        }
+        for r in cursor.fetchall()
+    ]
+
+    cursor.execute("SELECT student_email, job_title, status FROM applications ORDER BY created_at DESC LIMIT 5")
+    recent_logs = [
+        {
+            "user_email": r[0],
+            "action": f"Applied to {r[1]}",
+            "status": "Success"
         }
         for r in cursor.fetchall()
     ]
@@ -577,10 +643,13 @@ def admin_dashboard():
     return render_template(
         "admin/dashboard.html",
         active_page="dashboard",
-        total_users=total_users,
-        total_jobs=total_jobs,
-        total_applications=total_applications,
-        recent_applications=recent_applications
+        total_students=total_students,
+        total_resumes=total_resumes,
+        avg_ats=avg_ats,
+        active_jobs=active_jobs,
+        total_apps=total_apps,
+        recent_students=recent_students,
+        recent_logs=recent_logs
     )
 
 @app.route("/admin/applications")
@@ -596,13 +665,13 @@ def admin_manage_jobs():
     return render_template("admin/manage_jobs.html")
 
 @app.route("/admin/manage-users")
-def admin_manage_users():
+def admin_users():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
     return render_template("admin/manage_users.html")
 
 @app.route("/admin/security-logs")
-def admin_security_logs():
+def admin_logs():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
     return render_template("admin/security_logs.html")
