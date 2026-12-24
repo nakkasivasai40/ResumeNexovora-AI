@@ -434,7 +434,6 @@ def student_analyzer():
         ats_score = min(95, 50 + len(matched) * 6 + len(detected_sections) * 5)
         readiness_score = min(96, ats_score + 4)
 
-        # Save analyzed resume into SQLite so Admin Dashboard & Student Dashboard stay live
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         cursor.execute(
@@ -642,7 +641,7 @@ def admin_dashboard():
 
     return render_template(
         "admin/dashboard.html",
-        active_page="dashboard",
+        active_page="admin_dashboard",
         total_students=total_students,
         total_resumes=total_resumes,
         avg_ats=avg_ats,
@@ -656,25 +655,25 @@ def admin_dashboard():
 def admin_applications():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/applications.html")
+    return render_template("admin/applications.html", active_page="admin_apps")
 
 @app.route("/admin/manage-jobs")
-def admin_manage_jobs():
+def admin_jobs():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/manage_jobs.html")
+    return render_template("admin/manage_jobs.html", active_page="admin_jobs")
 
 @app.route("/admin/manage-users")
 def admin_users():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/manage_users.html")
+    return render_template("admin/manage_users.html", active_page="admin_users")
 
 @app.route("/admin/security-logs")
 def admin_logs():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/security_logs.html")
+    return render_template("admin/security_logs.html", active_page="admin_logs")
 
 @app.route("/admin/add-job", methods=["POST"])
 def add_job():
@@ -700,7 +699,7 @@ def add_job():
     conn.close()
 
     flash("Job / Internship posted successfully!", "success")
-    return redirect(url_for("admin_manage_jobs"))
+    return redirect(url_for("admin_jobs"))
 
 @app.route("/test-jsearch")
 def test_jsearch():
