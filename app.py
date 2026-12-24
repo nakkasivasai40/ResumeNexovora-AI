@@ -80,7 +80,7 @@ def get_current_user():
 def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
     api_key = os.environ.get("RAPIDAPI_KEY")
     if not api_key:
-        print("RAPIDAPI_KEY is missing in Render Environment Variables!")
+        print("RAPIDAPI_KEY is missing in Render Environment Variables!", flush=True)
         return []
 
     if job_type == "Internship":
@@ -102,10 +102,11 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
         "x-rapidapi-host": "jsearch.p.rapidapi.com"
     }
 
+    jobs_list = []  # ✅ మిస్ అయిన లైన్ యాడ్ చేశాం
+
     try:
         response = requests.get(url, headers=headers, params=querystring, timeout=15)
         print("JSearch Status:", response.status_code, flush=True)
-        print("JSearch Response:", response.text[:300], flush=True)
         raw_data = response.json().get("data", [])
         if isinstance(raw_data, dict):
             data = raw_data.get("jobs", [])
@@ -121,19 +122,27 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
             location = f"{city}, {country}".strip(", ")
             desc = str(item.get("job_description") or "")[:140] + "..."
 
+            apply_url = item.get("job_apply_link") or item.get("job_google_link") or "#"
+            min_sal = item.get("job_min_salary")
+            max_sal = item.get("job_max_salary")
+            salary = f"{min_sal} - {max_sal}" if min_sal and max_sal else "Not Disclosed"
+
+            # ✅ student_jobs() అడుగుతున్న అన్ని కీస్ యాడ్ చేశాం
             jobs_list.append({
                 "title": item.get("job_title") or "Software Role",
                 "company": item.get("employer_name") or "Company",
                 "location": location if location else "Remote / India",
                 "type": display_type,
                 "description": desc,
-                "link": item.get("job_apply_link") or item.get("job_google_link") or "#"
+                "skills": [],
+                "salary": salary,
+                "apply_link": apply_url
             })
-        
+
         return jobs_list
     except Exception as e:
-        print("Live Jobs API Error:", e)
-        return []
+        print("Live Jobs API Error:", e, flush=True)
+        return []        return []
 
 # -------------------- MAIN ROUTE --------------------
 @app.route("/")
