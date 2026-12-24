@@ -28,7 +28,8 @@ def init_db():
             password TEXT NOT NULL,
             role TEXT DEFAULT 'student',
             college TEXT DEFAULT 'Your College / University',
-            target_role TEXT DEFAULT 'Software Developer'
+            target_role TEXT DEFAULT 'Software Developer',
+            status TEXT DEFAULT 'Active'
         )
     """)
     cursor.execute("""
@@ -42,6 +43,7 @@ def init_db():
             salary TEXT,
             description TEXT,
             apply_link TEXT,
+            is_active INTEGER DEFAULT 1,
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -51,6 +53,7 @@ def init_db():
             student_name TEXT NOT NULL,
             student_email TEXT NOT NULL,
             job_title TEXT NOT NULL,
+            company TEXT DEFAULT 'Hiring Partner',
             status TEXT DEFAULT 'Applied',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
@@ -66,12 +69,24 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+
+    # Safe migrations for existing database.db
+    for sql in [
+        "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'Active'",
+        "ALTER TABLE jobs ADD COLUMN is_active INTEGER DEFAULT 1",
+        "ALTER TABLE applications ADD COLUMN company TEXT DEFAULT 'Hiring Partner'"
+    ]:
+        try:
+            cursor.execute(sql)
+        except sqlite3.OperationalError:
+            pass
+
     # Auto-create the Demo Student from index.html if not present
     cursor.execute("SELECT id FROM users WHERE email = ?", ("rahul@student.com",))
     if not cursor.fetchone():
         cursor.execute(
-            "INSERT INTO users (name, email, password, role) VALUES (?, ?, ?, ?)",
-            ("Rahul", "rahul@student.com", "Student@123", "student")
+            "INSERT INTO users (name, email, password, role, status) VALUES (?, ?, ?, ?, ?)",
+            ("Rahul", "rahul@student.com", "Student@123", "student", "Active")
         )
     conn.commit()
     conn.close()
@@ -168,12 +183,15 @@ def student_login():
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, name, email FROM users WHERE email = ? AND password = ?",
+            "SELECT id, name, email, status FROM users WHERE email = ? AND password = ?",
             (email, password)
         )
         user = cursor.fetchone()
         conn.close()
         if user:
+            if user[3] == "Suspended":
+                flash("Your account has been suspended by admin.", "danger")
+                return render_template("auth/student_login.html")
             session["student_id"] = user[0]
             session["student_name"] = user[1]
             session["student_email"] = user[2]
@@ -192,7 +210,7 @@ def student_register():
             conn = sqlite3.connect(DB_NAME)
             cursor = conn.cursor()
             cursor.execute(
-                "INSERT INTO users (name, email, password) VALUES (?, ?, ?)",
+                "INSERT INTO users (name, email, password, status) VALUES (?, ?, ?, 'Active')",
                 (name, email, password)
             )
             conn.commit()
@@ -228,14 +246,14 @@ def student_dashboard():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
 
-    cursor.execute("SELECT title, company, location, type FROM jobs ORDER BY created_at DESC LIMIT 4")
+    cursor.execute("SELECT title, company, location, type FROM jobs WHERE is_active = 1 ORDER BY created_at DESC LIMIT 4")
     job_rows = cursor.fetchall()
     recommended_jobs = [
         {"title": r[0], "company": r[1], "location": r[2], "type": r[3]}
         for r in job_rows
     ]
 
-    cursor.execute("SELECT COUNT(*) FROM jobs WHERE type = 'Internship'")
+    cursor.execute("SELECT COUNT(*) FROM jobs WHERE type = 'Internship' AND is_active = 1")
     internship_count = cursor.fetchone()[0]
 
     cursor.execute("SELECT COUNT(*) FROM applications WHERE student_email = ?", (user["email"],))
@@ -312,12 +330,12 @@ def student_jobs():
     cursor = conn.cursor()
     if job_type in ("Full-Time", "Internship"):
         cursor.execute(
-            "SELECT id, title, company, location, type, skills, salary, description, apply_link FROM jobs WHERE type = ? ORDER BY created_at DESC",
+            "SELECT id, title, company, location, type, skills, salary, description, apply_link FROM jobs WHERE type = ? AND is_active = 1 ORDER BY created_at DESC",
             (job_type,)
         )
     else:
         cursor.execute(
-            "SELECT id, title, company, location, type, skills, salary, description, apply_link FROM jobs ORDER BY created_at DESC"
+            "SELECT id, title, company, location, type, skills, salary, description, apply_link FROM jobs WHERE is_active = 1 ORDER BY created_at DESC"
         )
     rows = cursor.fetchall()
 
@@ -385,13 +403,14 @@ def apply_job(job_id):
     user = get_current_user()
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
-    cursor.execute("SELECT title FROM jobs WHERE id = ?", (job_id,))
+    cursor.execute("SELECT title, company FROM jobs WHERE id = ?", (job_id,))
     row = cursor.fetchone()
     job_title = row[0] if row else f"Role #{job_id}"
+    company = row[1] if row else "Hiring Partner"
 
     cursor.execute(
-        "INSERT INTO applications (student_name, student_email, job_title, status) VALUES (?, ?, ?, ?)",
-        (user["full_name"], user["email"], job_title, "Applied")
+        "INSERT INTO applications (student_name, student_email, job_title, company, status) VALUES (?, ?, ?, ?, ?)",
+        (user["full_name"], user["email"], job_title, company, "Applied")
     )
     conn.commit()
     conn.close()
@@ -473,7 +492,7 @@ def student_applications():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT job_title, status, created_at FROM applications WHERE student_email = ? ORDER BY created_at DESC",
+        "SELECT job_title, company, status, created_at FROM applications WHERE student_email = ? ORDER BY created_at DESC",
         (user["email"],)
     )
     rows = cursor.fetchall()
@@ -482,11 +501,11 @@ def student_applications():
     applications = [
         {
             "title": r[0],
-            "company": "Hiring Partner",
+            "company": r[1] or "Hiring Partner",
             "job_type": "Full-Time",
             "package": "Not Disclosed",
-            "applied_at": r[2],
-            "status": r[1]
+            "applied_at": r[3],
+            "status": r[2]
         }
         for r in rows
     ]
@@ -611,19 +630,19 @@ def admin_dashboard():
     avg_val = cursor.fetchone()[0]
     avg_ats = round(avg_val, 1) if avg_val is not None else 0
 
-    cursor.execute("SELECT COUNT(*) FROM jobs")
+    cursor.execute("SELECT COUNT(*) FROM jobs WHERE is_active = 1")
     active_jobs = cursor.fetchone()[0]
 
     cursor.execute("SELECT COUNT(*) FROM applications")
     total_apps = cursor.fetchone()[0]
 
-    cursor.execute("SELECT name, email, target_role FROM users WHERE role = 'student' ORDER BY id DESC LIMIT 5")
+    cursor.execute("SELECT name, email, target_role, status FROM users WHERE role = 'student' ORDER BY id DESC LIMIT 5")
     recent_students = [
         {
             "full_name": r[0],
             "email": r[1],
             "target_role": r[2] or "Software Developer",
-            "status": "Active"
+            "status": r[3] or "Active"
         }
         for r in cursor.fetchall()
     ]
@@ -651,23 +670,147 @@ def admin_dashboard():
         recent_logs=recent_logs
     )
 
-@app.route("/admin/applications")
+@app.route("/admin/applications", methods=["GET", "POST"])
 def admin_applications():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/applications.html", active_page="admin_apps")
 
-@app.route("/admin/manage-jobs")
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    if request.method == "POST":
+        app_id = request.form.get("app_id")
+        new_status = request.form.get("status", "Applied")
+        if app_id:
+            cursor.execute("UPDATE applications SET status = ? WHERE id = ?", (new_status, app_id))
+            conn.commit()
+            flash("Application status updated!", "success")
+
+    cursor.execute("SELECT id, student_name, student_email, job_title, company, status, created_at FROM applications ORDER BY created_at DESC")
+    applications = [
+        {
+            "id": r[0],
+            "student_name": r[1],
+            "student_email": r[2],
+            "job_title": r[3],
+            "company": r[4] or "Hiring Partner",
+            "status": r[5],
+            "applied_at": r[6]
+        }
+        for r in cursor.fetchall()
+    ]
+    conn.close()
+    return render_template("admin/applications.html", active_page="admin_apps", applications=applications)
+
+@app.route("/admin/manage-jobs", methods=["GET", "POST"])
 def admin_jobs():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/manage_jobs.html", active_page="admin_jobs")
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    if request.method == "POST":
+        title = request.form.get("title", "").strip()
+        company = request.form.get("company", "").strip()
+        location = request.form.get("location", "Remote / India").strip()
+        job_type = request.form.get("job_type") or request.form.get("type", "Full-Time")
+        package = request.form.get("package") or request.form.get("salary", "Not Disclosed")
+        required_skills = request.form.get("required_skills") or request.form.get("skills", "")
+        description = request.form.get("description", "").strip()
+
+        cursor.execute("""
+            INSERT INTO jobs (title, company, location, type, skills, salary, description, is_active)
+            VALUES (?, ?, ?, ?, ?, ?, ?, 1)
+        """, (title, company, location, job_type, required_skills, package, description))
+        conn.commit()
+        flash("Opportunity published successfully!", "success")
+
+    cursor.execute("SELECT id, title, company, location, type, salary, skills, is_active FROM jobs ORDER BY created_at DESC")
+    jobs = [
+        {
+            "id": r[0],
+            "title": r[1],
+            "company": r[2],
+            "location": r[3],
+            "job_type": r[4],
+            "package": r[5] or "Not Disclosed",
+            "required_skills": r[6] or "",
+            "is_active": r[7] if r[7] is not None else 1
+        }
+        for r in cursor.fetchall()
+    ]
+    conn.close()
+    return render_template("admin/manage_jobs.html", active_page="admin_jobs", jobs=jobs)
+
+@app.route("/admin/toggle-job/<int:job_id>", methods=["POST"])
+def admin_toggle_job(job_id):
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE jobs SET is_active = CASE WHEN is_active = 1 THEN 0 ELSE 1 END WHERE id = ?", (job_id,))
+    conn.commit()
+    conn.close()
+    flash("Job visibility updated!", "success")
+    return redirect(url_for("admin_jobs"))
+
+@app.route("/admin/delete-job/<int:job_id>", methods=["POST"])
+def admin_delete_job(job_id):
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM jobs WHERE id = ?", (job_id,))
+    conn.commit()
+    conn.close()
+    flash("Job listing deleted!", "success")
+    return redirect(url_for("admin_jobs"))
 
 @app.route("/admin/manage-users")
 def admin_users():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/manage_users.html", active_page="admin_users")
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("""
+        SELECT u.id, u.name, u.email, u.college, u.target_role, u.status,
+               COUNT(r.id) as resume_count,
+               COALESCE(MAX(r.ats_score), 0) as best_ats
+        FROM users u
+        LEFT JOIN resumes r ON u.email = r.student_email
+        WHERE u.role = 'student'
+        GROUP BY u.id
+        ORDER BY u.id DESC
+    """)
+    students = [
+        {
+            "id": row[0],
+            "full_name": row[1],
+            "email": row[2],
+            "college": row[3] or "Your College / University",
+            "target_role": row[4] or "Software Developer",
+            "status": row[5] or "Active",
+            "resume_count": row[6],
+            "best_ats": row[7]
+        }
+        for row in cursor.fetchall()
+    ]
+    conn.close()
+    return render_template("admin/manage_users.html", active_page="admin_users", students=students)
+
+@app.route("/admin/toggle-user/<int:user_id>", methods=["POST"])
+def admin_toggle_user(user_id):
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("UPDATE users SET status = CASE WHEN status = 'Active' THEN 'Suspended' ELSE 'Active' END WHERE id = ?", (user_id,))
+    conn.commit()
+    conn.close()
+    flash("Student account status updated!", "success")
+    return redirect(url_for("admin_users"))
 
 @app.route("/admin/security-logs")
 def admin_logs():
@@ -683,17 +826,17 @@ def add_job():
     title = request.form.get("title")
     company = request.form.get("company")
     location = request.form.get("location")
-    job_type = request.form.get("type", "Full-Time")
-    skills = request.form.get("skills", "")
-    salary = request.form.get("salary", "")
+    job_type = request.form.get("job_type") or request.form.get("type", "Full-Time")
+    skills = request.form.get("required_skills") or request.form.get("skills", "")
+    salary = request.form.get("package") or request.form.get("salary", "")
     description = request.form.get("description", "")
     apply_link = request.form.get("apply_link", "")
 
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute("""
-        INSERT INTO jobs (title, company, location, type, skills, salary, description, apply_link)
-        VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+        INSERT INTO jobs (title, company, location, type, skills, salary, description, apply_link, is_active)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, 1)
     """, (title, company, location, job_type, skills, salary, description, apply_link))
     conn.commit()
     conn.close()
