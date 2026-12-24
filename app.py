@@ -96,8 +96,8 @@ init_db()
 # Helper to always return a complete user dict expected by layout.html and all student pages
 def get_current_user():
     return {
-        "full_name": session.get("student_name", "Rahul"),
-        "email": session.get("student_email", "rahul@student.com"),
+        "full_name": session.get("student_name") or session.get("user_name") or "Rahul",
+        "email": session.get("student_email") or session.get("user_email") or "rahul@student.com",
         "college": session.get("student_college", "Your College / University"),
         "target_role": session.get("student_target_role", "Software Developer")
     }
@@ -195,6 +195,8 @@ def student_login():
             session["student_id"] = user[0]
             session["student_name"] = user[1]
             session["student_email"] = user[2]
+            session["user_name"] = user[1]   # Backup key for templates
+            session["user_email"] = user[2]  # Backup key for templates
             return redirect(url_for("student_dashboard"))
         flash("Invalid email or password", "danger")
     return render_template("auth/student_login.html")
@@ -203,7 +205,7 @@ def student_login():
 @app.route("/student/signup", methods=["GET", "POST"])
 def student_register():
     if request.method == "POST":
-        name = request.form.get("name", "").strip()
+        name = (request.form.get("full_name") or request.form.get("name") or "").strip()
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "").strip()
         try:
@@ -230,6 +232,7 @@ def admin_login():
         admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123")
         if username == admin_user and password == admin_pass:
             session["admin_logged_in"] = True
+            session["user_email"] = username
             return redirect(url_for("admin_dashboard"))
         flash("Invalid admin credentials", "danger")
     return render_template("auth/admin_login.html")
@@ -270,7 +273,7 @@ def student_dashboard():
     ats_score = resume_rows[0][1] if resume_rows else 0
     readiness_score = resume_rows[0][2] if resume_rows else 0
     resumes = [
-        {"filename": r[0], "ats_score": r[1], "readiness_score": r[2], "created_at": r[3]}
+        {"filename": r[0], "ats_score": r[1], "readiness_score": r[2], "created_at": r[3], "student_name": user["full_name"]}
         for r in resume_rows
     ]
 
@@ -505,7 +508,8 @@ def student_applications():
             "job_type": "Full-Time",
             "package": "Not Disclosed",
             "applied_at": r[3],
-            "status": r[2]
+            "status": r[2],
+            "student_name": user["full_name"]
         }
         for r in rows
     ]
@@ -532,10 +536,22 @@ def student_history():
     rows = cursor.fetchall()
     conn.close()
     resumes = [
-        {"filename": r[0], "ats_score": r[1], "readiness_score": r[2], "word_count": r[3], "created_at": r[4]}
+        {
+            "filename": r[0],
+            "ats_score": r[1],
+            "readiness_score": r[2],
+            "word_count": r[3],
+            "created_at": r[4],
+            "student_name": user["full_name"]
+        }
         for r in rows
     ]
-    return render_template("student/history.html", active_page="history", user=user, resumes=resumes)
+    return render_template(
+        "student/history.html",
+        active_page="history",
+        user=user,
+        resumes=resumes
+    )
 
 @app.route("/student/interview-prep")
 def student_interview_prep():
@@ -575,7 +591,9 @@ def student_jd_matcher():
 @app.route("/student/profile", methods=["GET", "POST"])
 def student_profile():
     if request.method == "POST":
-        session["student_name"] = request.form.get("full_name", session.get("student_name", "Rahul")).strip()
+        new_name = request.form.get("full_name", session.get("student_name", "Rahul")).strip()
+        session["student_name"] = new_name
+        session["user_name"] = new_name
         session["student_college"] = request.form.get("college", "").strip()
         session["student_target_role"] = request.form.get("target_role", "Software Developer").strip()
         flash("Profile updated successfully!", "success")
