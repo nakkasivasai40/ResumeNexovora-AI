@@ -7,10 +7,29 @@
         <h2 style="font-size: 1.45rem;">Curated Jobs & Internships</h2>
         <p style="color: #64748b; font-size: 0.9rem;">Opportunities matched to your resume skills and {{ user['target_role'] }} track.</p>
     </div>
-    <div style="display: flex; gap: 8px;">
-        <a href="{{ url_for('student_jobs', type='All') }}" class="btn {% if current_type == 'All' %}btn-primary{% else %}btn-white{% endif %}">All</a>
-        <a href="{{ url_for('student_jobs', type='Full-Time') }}" class="btn {% if current_type == 'Full-Time' %}btn-primary{% else %}btn-white{% endif %}">Full-Time</a>
-        <a href="{{ url_for('student_jobs', type='Internship') }}" class="btn {% if current_type == 'Internship' %}btn-primary{% else %}btn-white{% endif %}">Internships</a>
+
+    <div style="display: flex; gap: 10px; align-items: center; flex-wrap: wrap;">
+        <!-- Role Dropdown Filter -->
+        <form method="GET" action="{{ url_for('student_jobs') }}" style="display: flex; gap: 8px; align-items: center;">
+            <input type="hidden" name="type" value="{{ current_type }}">
+            <select name="q" onchange="this.form.submit()" style="padding: 8px 12px; border-radius: 8px; border: 1px solid #cbd5e1; background: #ffffff; color: #0f172a; font-size: 0.88rem; cursor: pointer;">
+                <option value="Python developer" {% if current_query == 'Python developer' %}selected{% endif %}>Python Developer</option>
+                <option value="Frontend developer" {% if current_query == 'Frontend developer' %}selected{% endif %}>Frontend Developer</option>
+                <option value="Backend developer" {% if current_query == 'Backend developer' %}selected{% endif %}>Backend Developer</option>
+                <option value="Full stack developer" {% if current_query == 'Full stack developer' %}selected{% endif %}>Full Stack Developer</option>
+                <option value="Data analyst" {% if current_query == 'Data analyst' %}selected{% endif %}>Data Analyst</option>
+                <option value="AI ML engineer" {% if current_query == 'AI ML engineer' %}selected{% endif %}>AI / ML Engineer</option>
+                <option value="IoT embedded engineer" {% if current_query == 'IoT embedded engineer' %}selected{% endif %}>IoT / Embedded Engineer</option>
+                <option value="Software developer" {% if current_query == 'Software developer' %}selected{% endif %}>Software Developer</option>
+            </select>
+        </form>
+
+        <!-- Type Filter Buttons -->
+        <div style="display: flex; gap: 6px;">
+            <a href="{{ url_for('student_jobs', type='All', q=current_query) }}" class="btn {% if current_type == 'All' %}btn-primary{% else %}btn-white{% endif %}">All</a>
+            <a href="{{ url_for('student_jobs', type='Full-Time', q=current_query) }}" class="btn {% if current_type == 'Full-Time' %}btn-primary{% else %}btn-white{% endif %}">Full-Time</a>
+            <a href="{{ url_for('student_jobs', type='Internship', q=current_query) }}" class="btn {% if current_type == 'Internship' %}btn-primary{% else %}btn-white{% endif %}">Internships</a>
+        </div>
     </div>
 </div>
 
@@ -40,6 +59,8 @@
               <strong style="color: #0f172a; font-size: 0.9rem;">💰 {{ job['package'] }}</strong>
               {% if job['applied'] %}
                 <span class="score-pill score-high">✓ Applied</span>
+              {% elif job.get('apply_link') and job['apply_link'] != '#' %}
+                <a href="{{ job['apply_link'] }}" target="_blank" rel="noopener noreferrer" class="btn btn-primary">Apply Now →</a>
               {% else %}
                 <form method="POST" action="{{ url_for('apply_job', job_id=job['id']) }}">
                     <button type="submit" class="btn btn-primary">Apply Now →</button>
