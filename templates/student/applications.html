@@ -2,43 +2,94 @@
 {% block title %}My Applications{% endblock %}
 
 {% block content %}
-<div style="margin-bottom: 20px;">
-    <h2 style="font-size: 1.45rem;">My Job & Internship Applications</h2>
-    <p style="color: #64748b; font-size: 0.9rem;">Track real-time hiring statuses updated by the placement admin team.</p>
-</div>
+<style>
+  .status-tracker {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    margin-top: 14px;
+    flex-wrap: wrap;
+  }
+  .step-badge {
+    padding: 6px 12px;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    background: #1e293b;
+    color: #64748b;
+    border: 1px solid #334155;
+  }
+  .step-badge.done {
+    background: rgba(52, 211, 153, 0.15);
+    color: #34d399;
+    border-color: #34d399;
+  }
+  .step-badge.current {
+    background: rgba(99, 102, 241, 0.25);
+    color: #a5b4fc;
+    border-color: #6366f1;
+  }
+  .step-badge.rejected {
+    background: rgba(248, 113, 113, 0.15);
+    color: #f87171;
+    border-color: #f87171;
+  }
+  .step-arrow {
+    color: #475569;
+    font-size: 0.85rem;
+  }
+</style>
 
-<div class="card">
-    {% if applications %}
-      <table class="data-table">
-          <thead>
-              <tr>
-                  <th>Role Title</th>
-                  <th>Company</th>
-                  <th>Type</th>
-                  <th>Package / Stipend</th>
-                  <th>Applied Date</th>
-                  <th>Status</th>
-              </tr>
-          </thead>
-          <tbody>
-              {% for app in applications %}
-                <tr>
-                    <td><strong>{{ app['title'] }}</strong></td>
-                    <td>{{ app['company'] }}</td>
-                    <td>{{ app['job_type'] }}</td>
-                    <td>{{ app['package'] }}</td>
-                    <td style="color: #64748b; font-size: 0.82rem;">{{ app['applied_at'] }}</td>
-                    <td>
-                        <span class="score-pill {% if app['status'] in ['Shortlisted', 'Selected'] %}score-high{% else %}score-mid{% endif %}">
-                            {{ app['status'] }}
-                        </span>
-                    </td>
-                </tr>
-              {% endfor %}
-          </tbody>
-      </table>
-    {% else %}
-      <p style="color: #64748b;">You haven't applied to any jobs yet. <a href="{{ url_for('student_jobs') }}">Browse open roles →</a></p>
-    {% endif %}
-</div>
+<h2 style="margin-bottom: 18px;">My Job & Internship Applications (Live Status)</h2>
+
+{% if applications %}
+  <div style="display: grid; gap: 16px;">
+    {% for a in applications %}
+      {% set st = a['status'] %}
+      {% set order = {'Applied': 1, 'Shortlisted': 2, 'Interview Scheduled': 3, 'Selected': 4} %}
+      {% set curr = order.get(st, 0) %}
+
+      <div class="card" style="padding: 18px; border-radius: 12px; background: #0f172a; border: 1px solid #334155;">
+        <div style="display: flex; justify-content: space-between; align-items: flex-start; flex-wrap: wrap; gap: 10px;">
+          <div>
+            <h3 style="margin: 0; color: #f8fafc;">{{ a['title'] }}</h3>
+            <p style="margin: 4px 0 0; font-size: 0.85rem; color: #94a3b8;">
+              {{ a['company'] }} • Applied on: {{ a['applied_at'] }}
+            </p>
+          </div>
+          <div>
+            {% if st == 'Rejected' %}
+              <span class="step-badge rejected">❌ Rejected</span>
+            {% elif st == 'Selected' %}
+              <span class="step-badge done">🎉 Selected</span>
+            {% else %}
+              <span class="step-badge current">● {{ st }}</span>
+            {% endif %}
+          </div>
+        </div>
+
+        <!-- Live Progress Tracker -->
+        <div class="status-tracker">
+          <span class="step-badge {% if st == 'Rejected' or curr >= 1 %}done{% endif %}">✓ Applied</span>
+          <span class="step-arrow">→</span>
+
+          {% if st == 'Rejected' %}
+            <span class="step-badge rejected">✕ Application Not Selected</span>
+          {% else %}
+            <span class="step-badge {% if curr > 2 %}done{% elif curr == 2 %}current{% endif %}">Shortlisted</span>
+            <span class="step-arrow">→</span>
+            <span class="step-badge {% if curr > 3 %}done{% elif curr == 3 %}current{% endif %}">Interview Scheduled</span>
+            <span class="step-arrow">→</span>
+            <span class="step-badge {% if curr == 4 %}done{% endif %}">Selected</span>
+          {% endif %}
+        </div>
+      </div>
+    {% endfor %}
+  </div>
+{% else %}
+  <div class="card" style="padding: 24px; text-align: center; color: #94a3b8;">
+    <p>మీరు ఇంకా ఏ జాబ్‌కు అప్లై చేయలేదు.</p>
+    <a href="{{ url_for('student_jobs') }}" style="color: #818cf8; text-decoration: none; font-weight: 600;">Explore Jobs →</a>
+  </div>
+{% endif %}
 {% endblock %}
