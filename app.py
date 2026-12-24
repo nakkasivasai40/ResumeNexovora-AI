@@ -66,6 +66,7 @@ def init_db():
             ats_score INTEGER NOT NULL,
             readiness_score INTEGER NOT NULL,
             word_count INTEGER DEFAULT 0,
+            matched_skills TEXT DEFAULT '',
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
@@ -74,7 +75,8 @@ def init_db():
     for sql in [
         "ALTER TABLE users ADD COLUMN status TEXT DEFAULT 'Active'",
         "ALTER TABLE jobs ADD COLUMN is_active INTEGER DEFAULT 1",
-        "ALTER TABLE applications ADD COLUMN company TEXT DEFAULT 'Hiring Partner'"
+        "ALTER TABLE applications ADD COLUMN company TEXT DEFAULT 'Hiring Partner'",
+        "ALTER TABLE resumes ADD COLUMN matched_skills TEXT DEFAULT ''"
     ]:
         try:
             cursor.execute(sql)
@@ -267,17 +269,27 @@ def student_dashboard():
     jobs_applied = cursor.fetchone()[0]
 
     cursor.execute(
-        "SELECT filename, ats_score, readiness_score, created_at FROM resumes WHERE student_email = ? ORDER BY created_at DESC",
+        "SELECT id, filename, ats_score, readiness_score, matched_skills, created_at FROM resumes WHERE student_email = ? ORDER BY created_at DESC",
         (user["email"],)
     )
     resume_rows = cursor.fetchall()
     conn.close()
 
     total_resumes = len(resume_rows)
-    ats_score = resume_rows[0][1] if resume_rows else 0
-    readiness_score = resume_rows[0][2] if resume_rows else 0
+    ats_score = resume_rows[0][2] if resume_rows else 0
+    readiness_score = resume_rows[0][3] if resume_rows else 0
     resumes = [
-        {"filename": r[0], "ats_score": r[1], "readiness_score": r[2], "created_at": r[3], "student_name": user["full_name"]}
+        {
+            "id": r[0],
+            "file_name": r[1],
+            "filename": r[1],
+            "ats_score": r[2],
+            "readiness_score": r[3],
+            "matched_skills": r[4] or "",
+            "uploaded_at": r[5],
+            "created_at": r[5],
+            "student_name": user["full_name"]
+        }
         for r in resume_rows
     ]
 
@@ -459,12 +471,13 @@ def student_analyzer():
         word_count = len(resume_text.split())
         ats_score = min(95, 50 + len(matched) * 6 + len(detected_sections) * 5)
         readiness_score = min(96, ats_score + 4)
+        matched_str = ", ".join(matched)
 
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         cursor.execute(
-            "INSERT INTO resumes (student_email, filename, ats_score, readiness_score, word_count) VALUES (?, ?, ?, ?, ?)",
-            (user["email"], filename, ats_score, readiness_score, word_count)
+            "INSERT INTO resumes (student_email, filename, ats_score, readiness_score, word_count, matched_skills) VALUES (?, ?, ?, ?, ?, ?)",
+            (user["email"], filename, ats_score, readiness_score, word_count, matched_str)
         )
         conn.commit()
         conn.close()
@@ -534,18 +547,19 @@ def student_history():
     conn = sqlite3.connect(DB_NAME)
     cursor = conn.cursor()
     cursor.execute(
-        "SELECT filename, ats_score, readiness_score, word_count, created_at FROM resumes WHERE student_email = ? ORDER BY created_at DESC",
+        "SELECT id, filename, ats_score, readiness_score, matched_skills, created_at FROM resumes WHERE student_email = ? ORDER BY created_at DESC",
         (user["email"],)
     )
     rows = cursor.fetchall()
     conn.close()
     resumes = [
         {
-            "filename": r[0],
-            "ats_score": r[1],
-            "readiness_score": r[2],
-            "word_count": r[3],
-            "created_at": r[4],
+            "id": r[0],
+            "file_name": r[1],
+            "ats_score": r[2],
+            "readiness_score": r[3],
+            "matched_skills": r[4] or "",
+            "uploaded_at": r[5],
             "student_name": user["full_name"]
         }
         for r in rows
@@ -556,6 +570,20 @@ def student_history():
         user=user,
         resumes=resumes
     )
+
+@app.route("/student/delete-resume/<int:resume_id>", methods=["POST"])
+def delete_resume(resume_id):
+    user = get_current_user()
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute(
+        "DELETE FROM resumes WHERE id = ? AND student_email = ?",
+        (resume_id, user["email"])
+    )
+    conn.commit()
+    conn.close()
+    flash("Resume record deleted!", "success")
+    return redirect(url_for("student_history"))
 
 @app.route("/student/interview-prep")
 def student_interview_prep():
