@@ -102,7 +102,7 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
         "x-rapidapi-host": "jsearch.p.rapidapi.com"
     }
 
-    jobs_list = []  # ✅ మిస్ అయిన లైన్ యాడ్ చేశాం
+    jobs_list = []
 
     try:
         response = requests.get(url, headers=headers, params=querystring, timeout=15)
@@ -127,7 +127,6 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
             max_sal = item.get("job_max_salary")
             salary = f"{min_sal} - {max_sal}" if min_sal and max_sal else "Not Disclosed"
 
-            # ✅ student_jobs() అడుగుతున్న అన్ని కీస్ యాడ్ చేశాం
             jobs_list.append({
                 "title": item.get("job_title") or "Software Role",
                 "company": item.get("employer_name") or "Company",
@@ -142,7 +141,7 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
         return jobs_list
     except Exception as e:
         print("Live Jobs API Error:", e, flush=True)
-        return []        
+        return []
 
 # -------------------- MAIN ROUTE --------------------
 @app.route("/")
@@ -352,7 +351,8 @@ def student_jobs():
         active_page="jobs",
         user=user,
         jobs=all_jobs,
-        current_type=job_type
+        current_type=job_type,
+        current_query=search_query
     )
 
 @app.route("/student/apply/<int:job_id>", methods=["POST"])
@@ -548,7 +548,40 @@ def student_roadmap():
 def admin_dashboard():
     if not session.get("admin_logged_in"):
         return redirect(url_for("admin_login"))
-    return render_template("admin/dashboard.html")
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+
+    cursor.execute("SELECT COUNT(*) FROM users")
+    total_users = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM jobs")
+    total_jobs = cursor.fetchone()[0]
+
+    cursor.execute("SELECT COUNT(*) FROM applications")
+    total_applications = cursor.fetchone()[0]
+
+    cursor.execute("SELECT student_name, student_email, job_title, status, created_at FROM applications ORDER BY created_at DESC LIMIT 5")
+    recent_applications = [
+        {
+            "student_name": r[0],
+            "student_email": r[1],
+            "job_title": r[2],
+            "status": r[3],
+            "created_at": r[4]
+        }
+        for r in cursor.fetchall()
+    ]
+    conn.close()
+
+    return render_template(
+        "admin/dashboard.html",
+        active_page="dashboard",
+        total_users=total_users,
+        total_jobs=total_jobs,
+        total_applications=total_applications,
+        recent_applications=recent_applications
+    )
 
 @app.route("/admin/applications")
 def admin_applications():
@@ -599,6 +632,7 @@ def add_job():
 
     flash("Job / Internship posted successfully!", "success")
     return redirect(url_for("admin_manage_jobs"))
+
 @app.route("/test-jsearch")
 def test_jsearch():
     api_key = os.environ.get("RAPIDAPI_KEY")
