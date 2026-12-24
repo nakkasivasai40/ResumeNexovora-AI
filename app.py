@@ -111,26 +111,25 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
             data = raw_data.get("jobs", [])
         else:
             data = raw_data
+
         for item in data:
-            emp_type = item.get("job_employment_type") or "FULLTIME"
+            emp_type = str(item.get("job_employment_type") or "FULLTIME")
             display_type = "Internship" if "INTERN" in emp_type.upper() else "Full-Time"
 
-            city = item.get("job_city") or ""
-            country = item.get("job_country") or "India"
+            city = str(item.get("job_city") or "")
+            country = str(item.get("job_country") or "India")
             location = f"{city}, {country}".strip(", ")
-            desc = (item.get("job_description") or "")[:140] + "..."
+            desc = str(item.get("job_description") or "")[:140] + "..."
 
             jobs_list.append({
-                "title": item.get("job_title", "Software Role"),
-                "company": item.get("employer_name", "Company"),
+                "title": item.get("job_title") or "Software Role",
+                "company": item.get("employer_name") or "Company",
                 "location": location if location else "Remote / India",
                 "type": display_type,
                 "description": desc,
-                "salary": "Not Disclosed",
-                "skills": [],
-                "apply_link": item.get("job_apply_link", "#"),
-                "is_live": True
+                "link": item.get("job_apply_link") or item.get("job_google_link") or "#"
             })
+        
         return jobs_list
     except Exception as e:
         print("Live Jobs API Error:", e)
