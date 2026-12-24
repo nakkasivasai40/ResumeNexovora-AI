@@ -106,7 +106,7 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
         response = requests.get(url, headers=headers, params=querystring, timeout=15)
         print("JSearch Status:", response.status_code, flush=True)
         print("JSearch Response:", response.text[:300], flush=True)
-       raw_data = response.json().get("data", [])
+        raw_data = response.json().get("data", [])
         if isinstance(raw_data, dict):
             data = raw_data.get("jobs", [])
         else:
