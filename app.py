@@ -142,7 +142,7 @@ def fetch_live_jobs(query="Python developer", job_type="All", num_pages=1):
         return jobs_list
     except Exception as e:
         print("Live Jobs API Error:", e, flush=True)
-        return []        return []
+        return []        
 
 # -------------------- MAIN ROUTE --------------------
 @app.route("/")
