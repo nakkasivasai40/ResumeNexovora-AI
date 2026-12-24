@@ -85,8 +85,8 @@ def init_db():
     cursor.execute("SELECT id FROM users WHERE email = ?", ("rahul@student.com",))
     if not cursor.fetchone():
         cursor.execute(
-            "INSERT INTO users (name, email, password, role, status) VALUES (?, ?, ?, ?, ?)",
-            ("Rahul", "rahul@student.com", "Student@123", "student", "Active")
+            "INSERT INTO users (name, email, password, role, college, target_role, status) VALUES (?, ?, ?, ?, ?, ?, ?)",
+            ("Rahul", "rahul@student.com", "Student@123", "student", "Your College / University", "Software Developer", "Active")
         )
     conn.commit()
     conn.close()
@@ -183,7 +183,7 @@ def student_login():
         conn = sqlite3.connect(DB_NAME)
         cursor = conn.cursor()
         cursor.execute(
-            "SELECT id, name, email, status FROM users WHERE email = ? AND password = ?",
+            "SELECT id, name, email, status, college, target_role FROM users WHERE email = ? AND password = ?",
             (email, password)
         )
         user = cursor.fetchone()
@@ -195,8 +195,10 @@ def student_login():
             session["student_id"] = user[0]
             session["student_name"] = user[1]
             session["student_email"] = user[2]
-            session["user_name"] = user[1]   # Backup key for templates
-            session["user_email"] = user[2]  # Backup key for templates
+            session["user_name"] = user[1]
+            session["user_email"] = user[2]
+            session["student_college"] = user[4] or "Your College / University"
+            session["student_target_role"] = user[5] or "Software Developer"
             return redirect(url_for("student_dashboard"))
         flash("Invalid email or password", "danger")
     return render_template("auth/student_login.html")
@@ -208,12 +210,14 @@ def student_register():
         name = (request.form.get("full_name") or request.form.get("name") or "").strip()
         email = request.form.get("email", "").strip()
         password = request.form.get("password", "").strip()
+        college = (request.form.get("college") or "Your College / University").strip()
+        target_role = (request.form.get("target_role") or "Software Developer").strip()
         try:
             conn = sqlite3.connect(DB_NAME)
             cursor = conn.cursor()
             cursor.execute(
-                "INSERT INTO users (name, email, password, status) VALUES (?, ?, ?, 'Active')",
-                (name, email, password)
+                "INSERT INTO users (name, email, password, college, target_role, status) VALUES (?, ?, ?, ?, ?, 'Active')",
+                (name, email, password, college, target_role)
             )
             conn.commit()
             conn.close()
@@ -590,13 +594,29 @@ def student_jd_matcher():
 
 @app.route("/student/profile", methods=["GET", "POST"])
 def student_profile():
+    user = get_current_user()
     if request.method == "POST":
-        new_name = request.form.get("full_name", session.get("student_name", "Rahul")).strip()
+        new_name = request.form.get("full_name", user["full_name"]).strip()
+        new_college = request.form.get("college", "").strip()
+        new_role = request.form.get("target_role", "Software Developer").strip()
+
         session["student_name"] = new_name
         session["user_name"] = new_name
-        session["student_college"] = request.form.get("college", "").strip()
-        session["student_target_role"] = request.form.get("target_role", "Software Developer").strip()
+        session["student_college"] = new_college
+        session["student_target_role"] = new_role
+
+        conn = sqlite3.connect(DB_NAME)
+        cursor = conn.cursor()
+        cursor.execute(
+            "UPDATE users SET name = ?, college = ?, target_role = ? WHERE email = ?",
+            (new_name, new_college, new_role, user["email"])
+        )
+        conn.commit()
+        conn.close()
+
         flash("Profile updated successfully!", "success")
+        return redirect(url_for("student_profile"))
+
     return render_template(
         "student/profile.html",
         active_page="profile",
