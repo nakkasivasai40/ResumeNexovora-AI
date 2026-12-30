@@ -1,0 +1,79 @@
+{% extends "admin/layout.html" %}
+{% block title %}Manage Courses{% endblock %}
+
+{% block content %}
+<h2 style="margin-bottom: 18px;">Courses Manager</h2>
+
+<!-- Add New Course Form -->
+<div class="card" style="margin-bottom: 20px;">
+    <h3 style="margin-bottom: 14px;">+ Add New Course</h3>
+    <form method="POST" action="{{ url_for('admin_manage_courses') }}" style="display: grid; grid-template-columns: repeat(2, 1fr); gap: 14px;">
+        <div>
+            <label style="font-size: 0.8rem; color: #94a3b8;">Course Title *</label>
+            <input type="text" name="title" class="form-control" placeholder="e.g., Python Full Stack Bootcamp" required>
+        </div>
+        <div>
+            <label style="font-size: 0.8rem; color: #94a3b8;">Category / Role</label>
+            <select name="category" class="form-control">
+                <option value="Python Developer">Python Developer</option>
+                <option value="Full Stack Developer">Full Stack Developer</option>
+                <option value="Java Developer">Java Developer</option>
+                <option value="Data Analyst">Data Analyst</option>
+                <option value="AI/ML & IoT">AI/ML & IoT</option>
+                <option value="UI/UX Design">UI/UX Design</option>
+            </select>
+        </div>
+        <div>
+            <label style="font-size: 0.8rem; color: #94a3b8;">Platform *</label>
+            <input type="text" name="platform" class="form-control" placeholder="e.g., NPTEL / YouTube / Coursera" required>
+        </div>
+        <div>
+            <label style="font-size: 0.8rem; color: #94a3b8;">Course Link (URL) *</label>
+            <input type="url" name="course_link" class="form-control" placeholder="https://..." required>
+        </div>
+        <div style="grid-column: span 2;">
+            <label style="font-size: 0.8rem; color: #94a3b8;">Short Description</label>
+            <input type="text" name="description" class="form-control" placeholder="What will students learn from this course?">
+        </div>
+        <div style="grid-column: span 2;">
+            <button type="submit" class="btn btn-primary" style="padding: 10px 20px;">Add Course</button>
+        </div>
+    </form>
+</div>
+
+<!-- Published Courses Table -->
+<div class="card">
+    <h3 style="margin-bottom: 14px;">Published Courses ({{ courses | length }})</h3>
+    <table class="data-table">
+        <thead>
+            <tr>
+                <th>Course Title</th>
+                <th>Category</th>
+                <th>Platform</th>
+                <th>Action</th>
+            </tr>
+        </thead>
+        <tbody>
+            {% for c in courses %}
+              <tr>
+                  <td>
+                      <strong><a href="{{ c['course_link'] }}" target="_blank" style="color: #38bdf8; text-decoration: none;">{{ c['title'] }}</a></strong>
+                      {% if c['description'] %}
+                        <br><span style="font-size: 0.78rem; color: #94a3b8;">{{ c['description'] }}</span>
+                      {% endif %}
+                  </td>
+                  <td>{{ c['category'] }}</td>
+                  <td>{{ c['platform'] }}</td>
+                  <td>
+                      <a href="{{ url_for('admin_delete_course', course_id=c['id']) }}" class="btn btn-danger" style="text-decoration: none;" onclick="return confirm('Delete this course?');">Delete</a>
+                  </td>
+              </tr>
+            {% else %}
+              <tr>
+                  <td colspan="4" style="color: #94a3b8; text-align: center;">No courses added yet.</td>
+              </tr>
+            {% endfor %}
+        </tbody>
+    </table>
+</div>
+{% endblock %}
