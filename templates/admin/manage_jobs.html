@@ -6,10 +6,25 @@
 
 <div class="card">
     <h3 style="margin-bottom: 14px;">+ Post New Opportunity</h3>
+
+    <!-- Quick Fill Role Toggles -->
+    <div style="margin-bottom: 16px;">
+        <div style="font-size: 0.8rem; color: #94a3b8; margin-bottom: 8px; font-weight: 600;">
+            Quick Fill Template (Select a role to auto-fill Title, Skills & Description):
+        </div>
+        <div id="adminRoleToggles" style="display: flex; flex-wrap: wrap; gap: 8px;">
+            <button type="button" class="role-chip" data-role="Python Developer">Python Developer</button>
+            <button type="button" class="role-chip" data-role="Java Developer">Java Developer</button>
+            <button type="button" class="role-chip" data-role="Data Analyst">Data Analyst</button>
+            <button type="button" class="role-chip" data-role="Full Stack Developer">Full Stack Developer</button>
+            <button type="button" class="role-chip" data-role="UI/UX Designer">UI/UX / Data Designer</button>
+        </div>
+    </div>
+
     <form method="POST" style="display: grid; grid-template-columns: repeat(3, 1fr); gap: 14px;">
         <div>
             <label style="font-size: 0.8rem; color: #94a3b8;">Job / Internship Title *</label>
-            <input type="text" name="title" class="form-control" placeholder="e.g., Full Stack Developer" required>
+            <input type="text" name="title" id="jobTitle" class="form-control" placeholder="e.g., Full Stack Developer" required>
         </div>
         <div>
             <label style="font-size: 0.8rem; color: #94a3b8;">Company Name *</label>
@@ -32,11 +47,11 @@
         </div>
         <div>
             <label style="font-size: 0.8rem; color: #94a3b8;">Required Skills (Comma separated) *</label>
-            <input type="text" name="required_skills" class="form-control" placeholder="Python, Flask, React, SQL" required>
+            <input type="text" name="required_skills" id="jobSkills" class="form-control" placeholder="Python, Flask, React, SQL" required>
         </div>
         <div style="grid-column: span 2;">
             <label style="font-size: 0.8rem; color: #94a3b8;">Short Role Description</label>
-            <input type="text" name="description" class="form-control" placeholder="Key responsibilities and eligibility details...">
+            <input type="text" name="description" id="jobDesc" class="form-control" placeholder="Key responsibilities and eligibility details...">
         </div>
         <div style="display: flex; align-items: end;">
             <button type="submit" class="btn btn-primary" style="width: 100%; justify-content: center; padding: 11px;">Publish Opportunity</button>
@@ -87,4 +102,67 @@
         </tbody>
     </table>
 </div>
+
+<style>
+  .role-chip {
+    padding: 6px 14px;
+    border: 1px solid #38bdf8;
+    background: transparent;
+    color: #38bdf8;
+    border-radius: 20px;
+    font-size: 0.78rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+  }
+  .role-chip:hover, .role-chip.active {
+    background: #2563eb;
+    border-color: #2563eb;
+    color: #ffffff;
+  }
+</style>
+
+<script>
+  const jobTemplates = {
+    "Python Developer": {
+      title: "Python Developer",
+      skills: "Python, Flask, Django, SQL, REST API, Git",
+      description: "Build and maintain backend web applications using Python, Flask/Django, REST APIs, and SQL databases. Debug, test, and optimize performance."
+    },
+    "Java Developer": {
+      title: "Java Developer",
+      skills: "Core Java, OOP, Spring Boot, SQL, MySQL, Git",
+      description: "Develop reliable enterprise software using Core Java and Spring Boot. Work with relational databases, code reviews, and testing."
+    },
+    "Data Analyst": {
+      title: "Data Analyst",
+      skills: "Python, SQL, Excel, Pandas, Power BI, Data Visualization",
+      description: "Collect, clean, and analyze datasets using Python and SQL. Build interactive dashboards in Excel/Power BI to share actionable insights."
+    },
+    "Full Stack Developer": {
+      title: "Full Stack Developer",
+      skills: "HTML, CSS, JavaScript, Python, Flask, React, SQL, Git",
+      description: "Build responsive frontend interfaces and scalable backend APIs with Python/Flask and SQL. Deploy and maintain live web applications."
+    },
+    "UI/UX Designer": {
+      title: "UI/UX & Visual Designer",
+      skills: "Figma, Wireframing, Prototyping, Canva, HTML/CSS, User Research",
+      description: "Design intuitive wireframes, mockups, and interactive prototypes in Figma. Collaborate with developers to enhance usability and visual hierarchy."
+    }
+  };
+
+  document.querySelectorAll("#adminRoleToggles .role-chip").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll("#adminRoleToggles .role-chip").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+
+      const data = jobTemplates[btn.dataset.role];
+      if (!data) return;
+
+      document.getElementById("jobTitle").value = data.title;
+      document.getElementById("jobSkills").value = data.skills;
+      document.getElementById("jobDesc").value = data.description;
+    });
+  });
+</script>
 {% endblock %}
