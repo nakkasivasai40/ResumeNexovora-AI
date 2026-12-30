@@ -2,7 +2,13 @@
 {% block title %}Admin Overview{% endblock %}
 
 {% block content %}
-<h2 style="margin-bottom: 18px;">Platform Analytics & Health</h2>
+<div style="display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 18px;">
+    <h2 style="margin: 0;">Platform Analytics & Health</h2>
+    <div style="display: flex; gap: 10px;">
+        <a href="{{ url_for('admin_manage_courses') }}" class="btn btn-primary" style="text-decoration: none;">+ Manage Courses</a>
+        <a href="{{ url_for('admin_jobs') }}" class="btn btn-secondary" style="text-decoration: none;">+ Post Job</a>
+    </div>
+</div>
 
 <div class="kpi-grid">
     <div class="kpi-card">
