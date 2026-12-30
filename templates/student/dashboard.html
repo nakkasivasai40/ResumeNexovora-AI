@@ -10,7 +10,8 @@
             <h1>Welcome back, {{ user['full_name'].split()[0] }}!</h1>
             <p>Your career journey is just getting started. Keep going, you're doing great!</p>
             <div class="banner-actions">
-                <a href="{{ url_for('student_analyzer') }}" class="btn btn-primary">⬆ Upload Resume</a>
+                <a href="{{ url_for('student_resume_builder') }}" class="btn btn-primary">✨ Build Resume</a>
+                <a href="{{ url_for('student_analyzer') }}" class="btn btn-white">⬆ Upload Resume</a>
                 <a href="{{ url_for('student_jobs') }}" class="btn btn-white">🔍 Explore Jobs</a>
             </div>
         </div>
@@ -163,21 +164,21 @@
     <div class="card">
         <div class="card-header">
             <h3>Popular Courses</h3>
-            <a href="{{ url_for('student_roadmap') }}">View All ▾</a>
+            <a href="{{ url_for('student_courses') }}">View All ▾</a>
         </div>
         <div class="list-row">
             <div>
                 <div style="font-weight: 700; font-size: 0.84rem;">Full Stack Web Development</div>
                 <div style="font-size: 0.72rem; color: #64748b;">Python • React • REST APIs</div>
             </div>
-            <a href="{{ url_for('student_roadmap') }}" class="btn btn-primary" style="padding: 5px 10px; font-size: 0.74rem;">Start</a>
+            <a href="{{ url_for('student_courses') }}" class="btn btn-primary" style="padding: 5px 10px; font-size: 0.74rem;">Start</a>
         </div>
         <div class="list-row">
             <div>
                 <div style="font-weight: 700; font-size: 0.84rem;">Data Science with Python</div>
                 <div style="font-size: 0.72rem; color: #64748b;">SQL • Pandas • Analytics</div>
             </div>
-            <a href="{{ url_for('student_roadmap') }}" class="btn btn-primary" style="padding: 5px 10px; font-size: 0.74rem;">Start</a>
+            <a href="{{ url_for('student_courses') }}" class="btn btn-primary" style="padding: 5px 10px; font-size: 0.74rem;">Start</a>
         </div>
     </div>
 
