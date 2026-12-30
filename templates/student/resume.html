@@ -1,0 +1,210 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Resume Builder | ResumeNexovora AI</title>
+  <style>
+    * { box-sizing: border-box; font-family: 'Segoe UI', sans-serif; }
+    body { margin: 0; background: #f1f5f9; color: #1e293b; }
+    header { background: #0f172a; color: #fff; padding: 14px 24px; display: flex; justify-content: space-between; align-items: center; }
+    header a { color: #93c5fd; text-decoration: none; font-size: 14px; }
+    .container { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; padding: 20px; max-width: 1400px; margin: auto; }
+    .panel { background: #fff; padding: 20px; border-radius: 10px; box-shadow: 0 2px 8px rgba(0,0,0,0.06); }
+    h2 { margin-top: 0; font-size: 18px; color: #0f172a; }
+    label { display: block; font-weight: 600; font-size: 13px; margin: 12px 0 4px; }
+    input, textarea, select { width: 100%; padding: 8px 10px; border: 1px solid #cbd5e1; border-radius: 6px; font-size: 14px; }
+    .role-toggles { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 12px; }
+    .role-btn { padding: 7px 14px; border: 1px solid #3b82f6; background: #fff; color: #2563eb; border-radius: 20px; cursor: pointer; font-size: 13px; font-weight: 600; }
+    .role-btn.active { background: #2563eb; color: #fff; }
+    .preset-box { background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 8px; padding: 10px; margin-top: 8px; }
+    .preset-item { padding: 8px; border: 1px solid #cbd5e1; border-radius: 6px; margin-bottom: 6px; cursor: pointer; font-size: 13px; background: #fff; }
+    .preset-item:hover { border-color: #2563eb; background: #eff6ff; }
+    .skill-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+    .chip { padding: 5px 10px; background: #e2e8f0; border-radius: 14px; font-size: 12px; cursor: pointer; user-select: none; }
+    .chip.selected { background: #2563eb; color: #fff; }
+    .btn-primary { background: #2563eb; color: #fff; border: none; padding: 10px 18px; border-radius: 6px; font-weight: 600; cursor: pointer; margin-top: 14px; width: 100%; }
+    .btn-primary:hover { background: #1d4ed8; }
+
+    /* A4 Resume Preview */
+    .resume-preview { background: #fff; border: 1px solid #cbd5e1; padding: 28px; min-height: 750px; }
+    .resume-preview h1 { margin: 0; font-size: 24px; color: #0f172a; }
+    .contact { font-size: 13px; color: #475569; margin: 4px 0 14px; border-bottom: 2px solid #0f172a; padding-bottom: 8px; }
+    .sec-title { font-size: 14px; font-weight: 700; text-transform: uppercase; color: #1e40af; border-bottom: 1px solid #cbd5e1; margin: 14px 0 6px; padding-bottom: 2px; }
+    .resume-preview p, .resume-preview li { font-size: 13px; line-height: 1.5; margin: 4px 0; }
+    .resume-preview ul { padding-left: 18px; margin: 4px 0; }
+
+    @media print {
+      header, .form-panel, .no-print { display: none !important; }
+      .container { display: block; padding: 0; }
+      .panel { box-shadow: none; padding: 0; }
+      .resume-preview { border: none; padding: 0; }
+    }
+    @media (max-width: 900px) { .container { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+
+<header>
+  <div><strong>ResumeNexovora AI</strong> — Smart Resume Builder</div>
+  <a href="/student/dashboard">← Back to Dashboard</a>
+</header>
+
+<div class="container">
+  <!-- Left: Form -->
+  <div class="panel form-panel">
+    <h2>1. Select Target Role</h2>
+    <div class="role-toggles" id="roleToggles">
+      <button type="button" class="role-btn active" data-role="Python Developer">Python Developer</button>
+      <button type="button" class="role-btn" data-role="Full Stack Developer">Full Stack Developer</button>
+      <button type="button" class="role-btn" data-role="Java Developer">Java Developer</button>
+      <button type="button" class="role-btn" data-role="Data Analyst">Data Analyst</button>
+    </div>
+
+    <h2>2. Personal Details</h2>
+    <label>Full Name</label>
+    <input type="text" id="name" placeholder="e.g., Rahul Kumar" oninput="updatePreview()">
+    <label>Email | Phone | LinkedIn/GitHub</label>
+    <input type="text" id="contact" placeholder="rahul@email.com | +91 9876543210 | github.com/rahul" oninput="updatePreview()">
+
+    <h2>3. Career Objective (Pick one or edit)</h2>
+    <div class="preset-box" id="objectivePresets"></div>
+    <textarea id="objective" rows="3" placeholder="Click an option above or write your own..." oninput="updatePreview()"></textarea>
+
+    <h2>4. Technical Skills (Click to add/remove)</h2>
+    <div class="skill-chips" id="skillChips"></div>
+    <input type="text" id="skills" placeholder="Or type comma-separated skills..." style="margin-top:8px;" oninput="updatePreview()">
+
+    <h2>5. Projects (Pick bullet ideas or type)</h2>
+    <label>Project Title</label>
+    <input type="text" id="projTitle" placeholder="e.g., Smart Career Platform" oninput="updatePreview()">
+    <label>Project Points (one per line)</label>
+    <textarea id="projPoints" rows="3" placeholder="Built web app using Python & Flask..." oninput="updatePreview()"></textarea>
+
+    <h2>6. Education</h2>
+    <textarea id="education" rows="2" placeholder="B.Tech in CSE — College Name (2023–2027) | CGPA: 8.0" oninput="updatePreview()"></textarea>
+
+    <button type="button" class="btn-primary no-print" onclick="window.print()">Download as ATS PDF</button>
+  </div>
+
+  <!-- Right: Live Preview -->
+  <div class="panel">
+    <div class="resume-preview" id="preview">
+      <h1 id="pName">Your Name</h1>
+      <div class="contact" id="pContact">email@example.com | +91 XXXXXXXXXX | linkedin.com/in/you</div>
+
+      <div class="sec-title">Career Objective</div>
+      <p id="pObjective">Select a target role and pick a ready-made objective on the left.</p>
+
+      <div class="sec-title">Technical Skills</div>
+      <p id="pSkills">Add your skills from the suggested chips.</p>
+
+      <div class="sec-title">Projects</div>
+      <p><strong id="pProjTitle">Project Title</strong></p>
+      <ul id="pProjPoints"><li>Your project description points will appear here.</li></ul>
+
+      <div class="sec-title">Education</div>
+      <p id="pEducation" style="white-space: pre-line;">B.Tech in CSE — Your College (2023–2027)</p>
+    </div>
+  </div>
+</div>
+
+<script>
+  const presets = {
+    "Python Developer": {
+      objectives: [
+        "Detail-oriented Python Developer fresher skilled in Flask, SQL, and REST APIs, seeking to build scalable backend applications and grow in a collaborative engineering team.",
+        "Aspiring Software Engineer with strong hands-on experience in Python scripting, database management, and web development, eager to solve real-world problems through clean code.",
+        "Motivated Computer Science graduate proficient in Python, OOP, and data structures, looking for an entry-level Python Developer role to deliver efficient software solutions."
+      ],
+      skills: ["Python", "Flask", "Django", "SQL", "SQLite", "REST API", "Git", "HTML/CSS", "JavaScript", "OOP"]
+    },
+    "Full Stack Developer": {
+      objectives: [
+        "Enthusiastic Full Stack Developer passionate about creating responsive user interfaces and robust backend services using HTML, CSS, JavaScript, Python, and SQL.",
+        "Result-driven fresher experienced in end-to-end web application development, API integration, and cloud deployment, seeking to contribute to impactful web products.",
+        "Adaptable Web Developer with solid foundations in frontend design and backend logic, eager to join a dynamic team to build fast and user-friendly applications."
+      ],
+      skills: ["HTML", "CSS", "JavaScript", "React", "Python", "Flask", "Node.js", "SQL", "Git", "Render"]
+    },
+    "Java Developer": {
+      objectives: [
+        "Dedicated Java Developer fresher with a strong grasp of Core Java, OOP principles, and DBMS, seeking an entry-level role to develop reliable enterprise software.",
+        "Problem-solving Computer Science student skilled in Java, data structures, and SQL, eager to apply programming fundamentals in a professional software development environment.",
+        "Focused aspiring Backend Engineer trained in Java and relational databases, looking to contribute to maintainable and high-performance applications."
+      ],
+      skills: ["Core Java", "OOP", "Spring Boot", "SQL", "MySQL", "JDBC", "Data Structures", "Git", "HTML/CSS"]
+    },
+    "Data Analyst": {
+      objectives: [
+        "Analytical-minded fresher skilled in Python, SQL, and Excel, seeking a Data Analyst position to transform raw data into clear insights that support business decisions.",
+        "Curious Computer Science graduate with experience in data cleaning, visualization, and reporting, eager to help organizations uncover trends and improve performance.",
+        "Detail-focused aspiring Data Analyst proficient in querying databases and building dashboards, looking to apply statistical thinking in a growth-oriented team."
+      ],
+      skills: ["Python", "SQL", "Excel", "Pandas", "NumPy", "Power BI", "Data Cleaning", "Statistics", "Matplotlib"]
+    }
+  };
+
+  let currentRole = "Python Developer";
+  let selectedSkills = new Set();
+
+  function renderRole(role) {
+    currentRole = role;
+    const data = presets[role];
+
+    const objBox = document.getElementById("objectivePresets");
+    objBox.innerHTML = "";
+    data.objectives.forEach(text => {
+      const div = document.createElement("div");
+      div.className = "preset-item";
+      div.textContent = text;
+      div.onclick = () => {
+        document.getElementById("objective").value = text;
+        updatePreview();
+      };
+      objBox.appendChild(div);
+    });
+
+    const chipBox = document.getElementById("skillChips");
+    chipBox.innerHTML = "";
+    selectedSkills.clear();
+    data.skills.forEach(skill => {
+      const span = document.createElement("span");
+      span.className = "chip";
+      span.textContent = skill;
+      span.onclick = () => {
+        span.classList.toggle("selected");
+        if (selectedSkills.has(skill)) selectedSkills.delete(skill);
+        else selectedSkills.add(skill);
+        document.getElementById("skills").value = Array.from(selectedSkills).join(", ");
+        updatePreview();
+      };
+      chipBox.appendChild(span);
+    });
+  }
+
+  document.querySelectorAll(".role-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      document.querySelectorAll(".role-btn").forEach(b => b.classList.remove("active"));
+      btn.classList.add("active");
+      renderRole(btn.dataset.role);
+    });
+  });
+
+  function updatePreview() {
+    document.getElementById("pName").textContent = document.getElementById("name").value || "Your Name";
+    document.getElementById("pContact").textContent = document.getElementById("contact").value || "email@example.com | +91 XXXXXXXXXX";
+    document.getElementById("pObjective").textContent = document.getElementById("objective").value || "Select a target role and pick a ready-made objective on the left.";
+    document.getElementById("pSkills").textContent = document.getElementById("skills").value || "Add your skills from the suggested chips.";
+    document.getElementById("pProjTitle").textContent = document.getElementById("projTitle").value || "Project Title";
+    document.getElementById("pEducation").textContent = document.getElementById("education").value || "B.Tech in CSE — Your College (2023–2027)";
+
+    const pts = document.getElementById("projPoints").value.split("\n").filter(l => l.trim() !== "");
+    const ul = document.getElementById("pProjPoints");
+    ul.innerHTML = pts.length ? pts.map(p => `<li>${p}</li>`).join("") : "<li>Your project description points will appear here.</li>";
+  }
+
+  renderRole(currentRole);
+</script>
+</body>
+</html>
