@@ -928,6 +928,11 @@ def test_jsearch():
         return f"Status: {r.status_code}<br><br>Response: {r.text[:600]}"
     except Exception as e:
         return f"Exception Error: {str(e)}"
+@app.route("/student/resume-builder")
+def student_resume_builder():
+    if "student_id" not in session:
+        return redirect(url_for("student_login"))
+    return render_template("student/resume.html")
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
