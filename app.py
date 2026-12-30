@@ -70,6 +70,17 @@ def init_db():
             created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
         )
     """)
+    cursor.execute("""
+        CREATE TABLE IF NOT EXISTS courses (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            title TEXT NOT NULL,
+            category TEXT,
+            platform TEXT,
+            course_link TEXT NOT NULL,
+            description TEXT,
+            created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
+        )
+    """)
 
     # Safe migrations for existing database.db
     for sql in [
@@ -234,9 +245,12 @@ def admin_login():
     if request.method == "POST":
         username = (request.form.get("username") or request.form.get("email") or "").strip()
         password = (request.form.get("password") or "").strip()
-        admin_user = os.environ.get("ADMIN_USERNAME", "admin")
-        admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123")
-        if username == admin_user and password == admin_pass:
+
+        # Render Environment Variables lo ADMIN_EMAIL leda ADMIN_USERNAME set cheyochu
+        admin_user = (os.environ.get("ADMIN_EMAIL") or os.environ.get("ADMIN_USERNAME") or "admin").strip()
+        admin_pass = os.environ.get("ADMIN_PASSWORD", "admin123").strip()
+
+        if username.lower() == admin_user.lower() and password == admin_pass:
             session["admin_logged_in"] = True
             session["user_email"] = username
             return redirect(url_for("admin_dashboard"))
@@ -677,6 +691,23 @@ def student_roadmap():
         missing_skills=missing_skills
     )
 
+@app.route("/student/resume-builder")
+def student_resume_builder():
+    if "student_id" not in session:
+        return redirect(url_for("student_login"))
+    return render_template("student/resume.html", active_page="resume_builder", user=get_current_user())
+
+@app.route("/student/courses")
+def student_courses():
+    user = get_current_user()
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+    cursor.execute("SELECT * FROM courses ORDER BY id DESC")
+    courses = cursor.fetchall()
+    conn.close()
+    return render_template("student/courses.html", active_page="courses", user=user, courses=courses)
+
 # -------------------- ADMIN ROUTES --------------------
 @app.route("/admin/dashboard")
 def admin_dashboard():
@@ -833,6 +864,48 @@ def admin_delete_job(job_id):
     flash("Job listing deleted!", "success")
     return redirect(url_for("admin_jobs"))
 
+@app.route("/admin/manage-courses", methods=["GET", "POST"])
+def admin_manage_courses():
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+
+    conn = sqlite3.connect(DB_NAME)
+    conn.row_factory = sqlite3.Row
+    cursor = conn.cursor()
+
+    if request.method == "POST":
+        cursor.execute("""
+            INSERT INTO courses (title, category, platform, course_link, description)
+            VALUES (?, ?, ?, ?, ?)
+        """, (
+            request.form.get("title", "").strip(),
+            request.form.get("category", "").strip(),
+            request.form.get("platform", "").strip(),
+            request.form.get("course_link", "").strip(),
+            request.form.get("description", "").strip()
+        ))
+        conn.commit()
+        flash("Course added successfully!", "success")
+        return redirect(url_for("admin_manage_courses"))
+
+    cursor.execute("SELECT * FROM courses ORDER BY id DESC")
+    courses = cursor.fetchall()
+    conn.close()
+    return render_template("admin/manage_courses.html", active_page="admin_courses", courses=courses)
+
+@app.route("/admin/delete-course/<int:course_id>")
+def admin_delete_course(course_id):
+    if not session.get("admin_logged_in"):
+        return redirect(url_for("admin_login"))
+
+    conn = sqlite3.connect(DB_NAME)
+    cursor = conn.cursor()
+    cursor.execute("DELETE FROM courses WHERE id = ?", (course_id,))
+    conn.commit()
+    conn.close()
+    flash("Course deleted!", "success")
+    return redirect(url_for("admin_manage_courses"))
+
 @app.route("/admin/manage-users")
 def admin_users():
     if not session.get("admin_logged_in"):
@@ -928,11 +1001,6 @@ def test_jsearch():
         return f"Status: {r.status_code}<br><br>Response: {r.text[:600]}"
     except Exception as e:
         return f"Exception Error: {str(e)}"
-@app.route("/student/resume-builder")
-def student_resume_builder():
-    if "student_id" not in session:
-        return redirect(url_for("student_login"))
-    return render_template("student/resume.html")
 
 if __name__ == "__main__":
     port = int(os.environ.get("PORT", 5000))
